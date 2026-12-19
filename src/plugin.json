@@ -1,0 +1,50 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugin-tools/plugin.schema.json",
+  "type": "panel",
+  "name": "Wind over Time",
+  "id": "homelab-windovertime-panel",
+  "info": {
+    "keywords": ["wind", "weather", "meteorology", "time series", "circular statistics"],
+    "description": "Wind direction and speed over time, shown as colored direction traces, aligned speed, sector maps or wind barbs.",
+    "author": {
+      "name": "Homelab"
+    },
+    "logos": {
+      "small": "img/logo.svg",
+      "large": "img/logo.svg"
+    },
+    "links": [],
+    "screenshots": [
+      {
+        "name": "Direction colored by speed, dark theme",
+        "path": "img/screenshots/wind-colour-dark.png"
+      },
+      {
+        "name": "Aligned direction and speed, dark theme",
+        "path": "img/screenshots/wind-aligned-dark.png"
+      },
+      {
+        "name": "Sector–time map, dark theme",
+        "path": "img/screenshots/wind-sectors-dark.png"
+      },
+      {
+        "name": "Wind barbs, dark theme",
+        "path": "img/screenshots/wind-barbs-dark.png"
+      },
+      {
+        "name": "Aligned direction and speed, light theme",
+        "path": "img/screenshots/wind-aligned-light.png"
+      },
+      {
+        "name": "DWD Dresden-Klotzsche, reported 10-minute means",
+        "path": "img/screenshots/wind-dwd-aligned-dark.png"
+      }
+    ],
+    "version": "%VERSION%",
+    "updated": "%TODAY%"
+  },
+  "dependencies": {
+    "grafanaDependency": ">=10.4.0",
+    "plugins": []
+  }
+}

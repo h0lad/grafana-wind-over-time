@@ -1,0 +1,19 @@
+{
+  "extends": "@grafana/tsconfig",
+  "compilerOptions": {
+    "declaration": false,
+    "noEmit": true,
+    "rootDir": ".",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true
+  },
+  "include": ["src", "tests", ".config/**/*.ts", "webpack.config.ts"],
+  "ts-node": {
+    "compilerOptions": {
+      "module": "nodenext",
+      "moduleResolution": "nodenext",
+      "target": "es2022"
+    },
+    "transpileOnly": true
+  }
+}

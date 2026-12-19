@@ -1,0 +1,66 @@
+name: CI
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:ci -- --coverage
+      - run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: grafana-wind-over-time
+          path: dist
+          retention-days: 5
+  browser:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        grafana: ['10.4.0', '11.0.0', '12.0.0', '13.3.0']
+    env:
+      ANONYMOUS_AUTH_ROLE: 'Admin'
+      GRAFANA_VERSION: ${{ matrix.grafana }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/download-artifact@v8
+        with:
+          name: grafana-wind-over-time
+          path: dist
+      - run: npm ci
+      - run: npm exec playwright install --with-deps chromium
+      - run: npm run example
+      - run: docker compose up -d --wait
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: browser-${{ matrix.grafana }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 5
+      - run: docker compose down
+        if: always()

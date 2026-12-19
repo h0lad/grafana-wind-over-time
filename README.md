@@ -1,0 +1,77 @@
+# Wind over Time
+
+Wind direction and speed over time for Grafana 10.4 and later.
+
+## Screenshots
+
+| Direction colored by speed                               | Aligned direction and speed                                |
+| -------------------------------------------------------- | ---------------------------------------------------------- |
+| ![Direction colored by speed](docs/wind-colour-dark.png) | ![Aligned direction and speed](docs/wind-aligned-dark.png) |
+
+| Sector–time map                                | Wind barbs                              |
+| ---------------------------------------------- | --------------------------------------- |
+| ![Sector–time map](docs/wind-sectors-dark.png) | ![Wind barbs](docs/wind-barbs-dark.png) |
+
+| Light theme                                                              | DWD 10-minute means                                    |
+| ------------------------------------------------------------------------ | ------------------------------------------------------ |
+| ![Aligned direction and speed, light theme](docs/wind-aligned-light.png) | ![DWD 10-minute means](docs/wind-dwd-aligned-dark.png) |
+
+### Status colors and markers
+
+| What you see                                 | What it means                                                                                                                                                                  |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Orange band, open orange circle              | Calm window. Speed is zero or below the calm threshold, so no direction is drawn.                                                                                              |
+| Hatched band, gray diamond                   | Window with too little data: speed or direction coverage is below the minimum.                                                                                                 |
+| Solid gray band, gray diamond                | Mean direction is undefined. Wind blew from all sides and the vectors nearly cancel out, so the resultant length is close to zero. The sector–time map shows only the diamond. |
+| Open circles and diamonds in the left gutter | Repeat the calm and no-direction states next to the time axis, so gaps stay visible when the band is only a thin line.                                                         |
+
+## Settings
+
+| Setting        | Options                                                                                            |
+| -------------- | -------------------------------------------------------------------------------------------------- |
+| View           | Direction colored by speed, direction and aligned speed, sector–time map or wind barbs             |
+| Fields         | Auto-detect or select one time, speed and direction frame per station                              |
+| Interpretation | Individual observations or reported values that are not averaged again                             |
+| Units          | m/s, km/h, kn or mph for speed. Degrees or radians for direction, measured as wind from or wind to |
+| Windows        | Window duration, hold limit and minimum coverage                                                   |
+| Calm           | Speed below which a reading counts as calm. Zero always counts as calm. Calm readings are not used for direction |
+| Display        | Sector width and optional circular standard deviation                                              |
+| Colors         | Cividis, Viridis, Magma, Inferno or custom speed limits, with fixed bands or an Oklab gradient     |
+
+## Data format
+
+The panel takes one Grafana time field and two numeric fields:
+
+```csv
+time,speed,direction
+2026-07-18T00:00:00Z,4.2,359
+2026-07-18T00:00:01Z,4.4,1
+```
+
+Directions are measured clockwise from true north. Set the units and direction convention in the panel settings.
+
+## Time
+
+Times follow the dashboard time zone. The CSV export uses UTC.
+
+The panel uses at most 2,000 windows. If a range needs more, it enlarges the window and shows "(auto)" next to the window duration.
+
+## Installation
+
+Build with Node.js 24.5 or later:
+
+```sh
+npm ci && npm run build
+```
+
+Copy the contents of `dist/` to `<Grafana plugin directory>/homelab-windovertime-panel/`.
+
+To load the unsigned build, set `GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS=homelab-windovertime-panel`, restart Grafana, then select **Wind over Time**.
+
+## License
+
+[AGPL-3.0-only](LICENSE).
+
+Grafana scaffolding: [Apache-2.0](LICENSES/Apache-2.0.txt).
+
+Color tables: [Matplotlib](LICENSES/Matplotlib.txt).

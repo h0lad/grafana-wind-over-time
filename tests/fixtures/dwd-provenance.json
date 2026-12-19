@@ -1,0 +1,45 @@
+{
+  "dataset": "DWD 10-minute wind observations for Germany, v24.03",
+  "description": "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/10_minutes/wind/DESCRIPTION_obsgermany_climate_10min_wind_en.pdf",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "credit": "Deutscher Wetterdienst, Climate Data Center",
+  "fetchedUtc": "2026-12-18T21:53:13.302191+00:00",
+  "subset": ["2024-01-01T00:00:00Z", "2024-01-08T00:00:00Z"],
+  "changes": "Subset of rows from 2024-01-01 to 2024-01-08 only. Original numeric fields and QN are unchanged. Line endings are normalized to LF.",
+  "fixtureEncoding": "Gzipped CSV. fixtureSha256 hashes the decompressed CSV after LF normalization.",
+  "interpretation": "Reported 10-minute means stamped at the end of each window in UTC.",
+  "stations": [
+    {
+      "id": "01048",
+      "name": "Dresden-Klotzsche",
+      "source": "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/10_minutes/wind/historical/10minutenwerte_wind_01048_20200101_20251231_hist.zip",
+      "archiveSha256": "1ad930ae2f801bd9a1939ad5f9083ccdd3d59fb0a686af49c5d45765767319f1",
+      "member": "produkt_zehn_min_ff_20200101_20251231_01048.txt",
+      "fixtureSha256": "f5e4de482802f5437a4d68af4e1e829f8f417c953600b83213a43130e478838b",
+      "rows": 1008,
+      "qualityLevels": [3],
+      "missingSpeed": 0,
+      "missingDirection": 0,
+      "calm": 3,
+      "maximumReportedSpeed": 11.8,
+      "meanOfReportedSpeeds": 5.323015873015874
+    },
+    {
+      "id": "02014",
+      "name": "Hannover",
+      "source": "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/10_minutes/wind/historical/10minutenwerte_wind_02014_20200101_20251231_hist.zip",
+      "archiveSha256": "0c266a756f349c202cb49a7d53edf96190320858b00e86b80343bc6afb7af3c0",
+      "member": "produkt_zehn_min_ff_20200101_20251231_02014.txt",
+      "fixtureSha256": "1d082f608ed96c5faef4557ff0aaa68fccad4ad706ea9161061a482f2067296d",
+      "rows": 1008,
+      "qualityLevels": [3],
+      "missingSpeed": 0,
+      "missingDirection": 0,
+      "calm": 0,
+      "maximumReportedSpeed": 11.5,
+      "meanOfReportedSpeeds": 5.237797619047619
+    }
+  ],
+  "numpy": "2.3.5"
+}
