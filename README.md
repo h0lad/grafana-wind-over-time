@@ -50,12 +50,6 @@ time,speed,direction
 
 Directions are measured clockwise from true north. Set the units and direction convention in the panel settings.
 
-## Time
-
-Times follow the dashboard time zone. The CSV export uses UTC.
-
-The panel uses at most 2,000 windows. If a range needs more, it enlarges the window and shows "(auto)" next to the window duration.
-
 ## Installation
 
 Build with Node.js 24.5 or later:
@@ -75,3 +69,12 @@ To load the unsigned build, set `GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS=homel
 Grafana scaffolding: [Apache-2.0](LICENSES/Apache-2.0.txt).
 
 Color tables: [Matplotlib](LICENSES/Matplotlib.txt).
+
+
+## LLM Usage Disclosure
+
+This plugin lived in my self-hosted Git for a while and was used for my weather station. 
+
+It's mostly hand-written but I used LLMs to polish up the code style a bit and creating an edge case fuzzer which found a few things.
+
+Also the infrastructure for testing it against several older Grafana versions automatically was created with it.
