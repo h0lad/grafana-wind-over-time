@@ -38,6 +38,24 @@ Wind direction and speed over time for Grafana 10.4 and later.
 | Display        | Sector width and optional circular standard deviation                                              |
 | Colors         | Cividis, Viridis, Magma, Inferno or custom speed limits, with fixed bands or an Oklab gradient     |
 
+## Forecast window
+
+Enable **Time window → Independent past / forecast window** to show true forecast
+valid times beyond the dashboard's selected end. **Past hours = 24** and
+**Forecast hours = 56** give a 30% history / 70% future view. Both horizons are
+configurable. The anchor is the selected end timestamp rounded down to the UTC
+hour, so selecting an older end also supports replay. Other panels are unaffected.
+A dashed **Prognosestart** line marks the anchor; time runs upward, with the
+future above it. Labels use the dashboard time zone.
+
+The datasource must supply past and future samples with their **actual valid
+timestamps**. Enabling this option only changes rendering and analysis limits;
+it does not fetch forecasts, expand a datasource query, shift timestamps or invent
+future data. Instant/table queries are useful when the dashboard query range
+would otherwise exclude future valid times. Missing values retain normal gap and
+coverage handling; set a suitable maximum hold for hourly forecast data.
+The option defaults to off, preserving existing observation panels.
+
 ## Data format
 
 The panel takes one Grafana time field and two numeric fields:

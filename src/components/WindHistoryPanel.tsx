@@ -4,6 +4,7 @@ import { useSafeTheme } from './theme';
 import type { Analysis, ColourScale, Options, SpeedUnit, View, Window } from '../types';
 import { COLOUR_SCALES, SPEED_UNITS, VIEWS } from '../types';
 import { analyze } from '../model/pipeline';
+import { forecastRange } from '../model/forecastRange';
 import { displaySpeed } from '../model/observations';
 import { WindHistoryPlot } from './WindHistoryPlot';
 import type { PlotTheme } from './WindHistoryPlot';
@@ -235,12 +236,14 @@ function PanelBody({ data, options, timeRange, timeZone, width, height, onOption
   const root = useRef<HTMLDivElement>(null);
   const result = useMemo(() => {
     try {
+      const view = forecastRange({ from: timeRange.from.valueOf(), to: timeRange.to.valueOf() }, options);
       return {
+        boundary: view.boundary,
         analysis: analyze(
           data.series,
           options,
-          { from: timeRange.from.valueOf(), to: timeRange.to.valueOf() },
-          { timeZone }
+          view.range,
+          { timeZone, ...(view.boundary !== undefined ? { now: view.range.to } : {}) }
         ),
       };
     } catch (error) {
@@ -306,6 +309,7 @@ function PanelBody({ data, options, timeRange, timeZone, width, height, onOption
         height={Math.max(0, height - controlsHeight)}
         theme={colours}
         view={viewOptions.view}
+        forecastBoundary={result.boundary}
       />
     </div>
   );

@@ -1,5 +1,10 @@
 # Changelog
 
+v0.0.2
+
+- Add an optional independent past/forecast window (default 24 h / 56 h).
+- Mark the selected end hour while preserving real forecast timestamps and missing windows.
+
 Unreleased
 
 - Use the dashboard time zone instead of UTC.

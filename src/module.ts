@@ -31,9 +31,31 @@ export const plugin = new PanelPlugin<Options>(WindHistoryPanel)
         path: 'frameRefId',
         name: 'Query reference',
         category: [DATA],
-        description:
-          'Query reference such as A. The panel uses one time, speed and direction frame for one station.',
+        description: 'Query reference such as A. The panel uses one time, speed and direction frame for one station.',
         defaultValue: DEFAULT_OPTIONS.frameRefId,
+      })
+      .addBooleanSwitch({
+        path: 'forecastWindow',
+        name: 'Independent past / forecast window',
+        category: ['Time window'],
+        defaultValue: false,
+        description: 'Uses actual valid timestamps around the selected end hour; does not shift other panels.',
+      })
+      .addNumberInput({
+        path: 'pastHours',
+        name: 'Past hours',
+        category: ['Time window'],
+        defaultValue: 24,
+        settings: { min: 1, max: 720 },
+        showIf: (options) => options.forecastWindow,
+      })
+      .addNumberInput({
+        path: 'futureHours',
+        name: 'Forecast hours',
+        category: ['Time window'],
+        defaultValue: 56,
+        settings: { min: 1, max: 720 },
+        showIf: (options) => options.forecastWindow,
       })
       .addFieldNamePicker({
         path: 'timeField',
@@ -134,8 +156,7 @@ export const plugin = new PanelPlugin<Options>(WindHistoryPanel)
         path: 'showSpread',
         name: 'Show circular standard deviation',
         category: [DISPLAY],
-        description:
-          'Shows how much direction varies within each window. Needs at least two readings.',
+        description: 'Shows how much direction varies within each window. Needs at least two readings.',
         defaultValue: DEFAULT_OPTIONS.showSpread,
         showIf: (options) => options.dataKind === 'instantaneous' && ['colour', 'aligned'].includes(options.view),
       })

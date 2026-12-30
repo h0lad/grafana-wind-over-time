@@ -24,6 +24,7 @@ interface Props {
   height: number;
   theme: PlotTheme;
   view: View;
+  forecastBoundary?: number;
 }
 
 interface PlotGeometry {
@@ -697,7 +698,7 @@ function plotHeading(view: View, analysis: Analysis, width: number, sampledCount
   return `${windowLabel(analysis)} circular mean${spreadLabel}`;
 }
 
-export function WindHistoryPlot({ analysis, width, height, theme, view }: Props) {
+export function WindHistoryPlot({ analysis, width, height, theme, view, forecastBoundary }: Props) {
   const key = useId().replace(/:/g, '');
   const gradient = `speed-${key}`;
   const hatch = `missing-${key}`;
@@ -868,6 +869,23 @@ export function WindHistoryPlot({ analysis, width, height, theme, view }: Props)
         hatch={hatch}
       />
       {mainLayer}
+      {forecastBoundary !== undefined && forecastBoundary > range.from && forecastBoundary < range.to && (
+        <g>
+          <line
+            data-testid="forecast-boundary"
+            x1={left}
+            x2={right}
+            y1={timeToY(forecastBoundary)}
+            y2={timeToY(forecastBoundary)}
+            stroke={theme.foreground}
+            strokeWidth={1.5}
+            strokeDasharray="6 4"
+          />
+          <text x={left + 6} y={timeToY(forecastBoundary) - 7} fill={theme.foreground} fontSize={10}>
+            {`Prognosestart · ${dateTimeLabel(forecastBoundary, analysis.timeZone)}`}
+          </text>
+        </g>
+      )}
       {view === 'aligned' && (
         <AlignedSpeedLayer
           analysis={analysis}

@@ -29,6 +29,9 @@ export interface Options {
 
   sectorWidth: number;
   showSpread: boolean;
+  forecastWindow: boolean;
+  pastHours: number;
+  futureHours: number;
 }
 
 export interface Observation {
@@ -103,6 +106,9 @@ export const DEFAULT_OPTIONS: Options = {
 
   sectorWidth: 10,
   showSpread: true,
+  forecastWindow: false,
+  pastHours: 24,
+  futureHours: 56,
 };
 
 export const VIEWS: Array<{ value: View; label: string }> = [

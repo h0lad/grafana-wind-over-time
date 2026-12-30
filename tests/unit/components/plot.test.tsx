@@ -201,3 +201,55 @@ it('labels the time axis and tooltips in the dashboard zone and marks an automat
   expect(container.textContent).toContain('02:00');
   expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
 });
+
+it.each(['colour', 'aligned', 'sectors', 'barbs'] as View[])(
+  'marks the forecast boundary inside the %s time axis',
+  (view) => {
+    const { rerender } = render(
+      <WindHistoryPlot analysis={analysis} width={900} height={500} theme={theme} view={view} forecastBoundary={600} />
+    );
+    const line = screen.getByTestId('forecast-boundary');
+    expect(line.getAttribute('y1')).toBe(line.getAttribute('y2'));
+    expect(screen.getByText(/Prognosestart/)).toBeInTheDocument();
+    rerender(<WindHistoryPlot analysis={analysis} width={900} height={500} theme={theme} view={view} />);
+    expect(screen.queryByTestId('forecast-boundary')).not.toBeInTheDocument();
+  }
+);
+
+it.each(['reported', 'instantaneous'] as const)(
+  'leaves missing %s speeds blank while retaining genuine calm zeros',
+  (dataKind) => {
+    const speeds = [5, 5, null, 5, 0, 5];
+    const a: Analysis = {
+      ...analysis,
+      options: { ...DEFAULT_OPTIONS, dataKind },
+      range: { from: 0, to: 6000 },
+      rows: speeds.map((speed, i) => ({
+        ...row,
+        time: i * 1000,
+        start: i * 1000,
+        end: i * 1000,
+        speed,
+        state: speed === null ? 'missing' : speed === 0 ? 'calm' : 'wind',
+        direction: speed === null || speed === 0 ? null : 90,
+        sectors: [],
+      })),
+    };
+    render(<WindHistoryPlot analysis={a} width={900} height={500} theme={theme} view="aligned" />);
+    const speedLayer = screen.getByText('Speed (m/s)').closest('g')!;
+    const points = [...speedLayer.querySelectorAll('circle')];
+    const lines = [...speedLayer.querySelectorAll('line[stroke="#db8"]')];
+    expect(points).toHaveLength(5);
+    expect(lines).toHaveLength(3);
+    expect(points[3].querySelector('title')?.textContent).toContain('Speed: 0.00 m/s');
+    const zeroX = Number(points[3].getAttribute('cx'));
+    expect(points.filter((p) => Number(p.getAttribute('cx')) === zeroX)).toHaveLength(1);
+    const missingY = (Number(points[1].getAttribute('cy')) + Number(points[2].getAttribute('cy'))) / 2;
+    expect(
+      lines.every((l) => Number(l.getAttribute('y1')) !== missingY && Number(l.getAttribute('y2')) !== missingY)
+    ).toBe(true);
+    expect(lines.some((l) => Number(l.getAttribute('y1')) > missingY && Number(l.getAttribute('y2')) < missingY)).toBe(
+      false
+    );
+  }
+);

@@ -84,3 +84,18 @@ it('passes the dashboard time zone into the analysis', () => {
   render(<WindHistoryPanel {...props} timeZone="utc" />);
   expect(plot.mock.calls.at(-1)[0].analysis.timeZone).toBe('UTC');
 });
+
+it('passes an independent future range and boundary through the panel adapter', () => {
+  plot.mockClear();
+  render(
+    <WindHistoryPanel
+      {...props}
+      options={{ ...DEFAULT_OPTIONS, forecastWindow: true, pastHours: 24, futureHours: 56 }}
+    />
+  );
+  const rendered = plot.mock.calls.at(-1)[0];
+  expect(rendered.forecastBoundary).toBe(0);
+  expect(rendered.analysis.range).toEqual({ from: -24 * 3600000, to: 56 * 3600000 });
+  expect(rendered.analysis.rows.at(-1).end).toBe(56 * 3600000);
+  expect(rendered.analysis.rows.at(-1).state).toBe('missing');
+});
