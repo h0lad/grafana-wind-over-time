@@ -259,7 +259,12 @@ it.each(['reported', 'instantaneous'] as const)(
 describe('sector duration over twelve hours', () => {
   const hour = 3600000;
   const from = Date.UTC(2026, 11, 30);
-  function simulate(directions: Array<number | null>, speeds: number[], clip = 0) {
+  function simulate(
+    directions: Array<number | null>,
+    speeds: number[],
+    clip = 0,
+    options: Partial<Analysis['options']> = {}
+  ) {
     const times = Array.from({ length: 720 }, (_, minute) => from + minute * 60000);
     const frame = {
       refId: 'A',
@@ -276,7 +281,7 @@ describe('sector duration over twelve hours', () => {
       ],
     } as DataFrame;
     const range = { from: from + clip, to: from + 12 * hour };
-    const result = analyze([frame], { ...DEFAULT_OPTIONS, windowSeconds: 3600, maxGapSeconds: 60 }, range, {
+    const result = analyze([frame], { ...DEFAULT_OPTIONS, windowSeconds: 3600, maxGapSeconds: 60, ...options }, range, {
       now: range.to,
       timeZone: 'UTC',
     });
@@ -295,7 +300,8 @@ describe('sector duration over twelve hours', () => {
     expect(blocks).toHaveLength(24);
     rows.forEach((row) => expect(row.direction).toBeCloseTo(202.5));
     for (const block of blocks) {
-      expect(Number(block.getAttribute('fill-opacity'))).toBeCloseTo(0.6);
+      expect(block).toHaveAttribute('fill-opacity', '1');
+      expect(Number(block.getAttribute('width'))).toBeCloseTo(((900 - 92 - 85) * 5) / 90);
       expect(block).toHaveTextContent('1800.0 s (50.0% of window)');
     }
   });
@@ -303,8 +309,8 @@ describe('sector duration over twelve hours', () => {
   it('keeps a one-minute SW excursion visible beside 59 minutes of S at the same speed', () => {
     const { blocks } = simulate([...Array(59).fill(180), 225], [5]);
     expect(blocks[0].getAttribute('fill')).toBe(blocks[1].getAttribute('fill'));
-    expect(Number(blocks[0].getAttribute('fill-opacity'))).toBeCloseTo(0.2 + (0.8 * 59) / 60);
-    expect(Number(blocks[1].getAttribute('fill-opacity'))).toBeCloseTo(0.2 + 0.8 / 60);
+    expect(Number(blocks[0].getAttribute('width'))).toBeCloseTo(((((900 - 92 - 85) * 10) / 90) * 59) / 60);
+    expect(Number(blocks[1].getAttribute('width'))).toBe(1.5);
     expect(blocks[1]).toHaveTextContent('60.0 s (1.7% of window)');
   });
 
@@ -323,5 +329,37 @@ describe('sector duration over twelve hours', () => {
 
   it('leaves insufficiently covered windows blank', () => {
     expect(simulate([180, 225], [5, Infinity]).blocks).toHaveLength(0);
+  });
+
+  it('can retain the former fixed-axis opacity encoding', () => {
+    const { blocks } = simulate([180, 225], [5], 0, { adaptiveAxis: false, durationEncoding: 'opacity' });
+    expect(Number(blocks[0].getAttribute('fill-opacity'))).toBeCloseTo(0.6);
+    expect(Number(blocks[0].getAttribute('width'))).toBeCloseTo(((900 - 92 - 85) * 10) / 360);
+  });
+
+  it('draws a continuous north crossing on the fitted axis but breaks at a data gap', () => {
+    const directions = Array.from({ length: 720 }, (_, i) => (i < 60 ? 359 : i < 120 ? 1 : i < 180 ? null : 2));
+    simulate(directions, [5], 0, { sectorMean: true, showConcentration: true });
+    const line = screen.getByTestId('sector-mean').getAttribute('d')!;
+    expect(line.match(/M/g)).toHaveLength(2);
+    expect(line.match(/L/g)).toHaveLength(9);
+    expect(screen.getByTestId('concentration').querySelectorAll('line')).toHaveLength(11);
+  });
+
+  it('preserves opposite winds without drawing a false mean or spread', () => {
+    const { blocks } = simulate([0, 180], [5], 0, { sectorMean: true, sectorSpread: true, showConcentration: true });
+    expect(blocks).toHaveLength(24);
+    expect(screen.getByTestId('sector-mean')).toHaveAttribute('d', '');
+    expect(screen.queryByTestId('sector-spread')).toBeNull();
+    expect(screen.getByTestId('concentration')).toHaveTextContent('R = 0.000');
+  });
+
+  it('caps the color without losing the underlying speed or hiding overflow', () => {
+    const { blocks } = simulate([180, 225], [5, 20], 0, { speedMaximum: 5, sectorMean: true, sectorSpread: true });
+    expect(blocks[0].getAttribute('fill')).toEqual(blocks[1].getAttribute('fill'));
+    expect(blocks[1]).toHaveTextContent('20.00 m/s');
+    expect(blocks[1]).toHaveTextContent('Above color scale');
+    expect(screen.getAllByTestId('speed-overflow')).toHaveLength(12);
+    expect(screen.getByTestId('sector-spread')).toBeInTheDocument();
   });
 });

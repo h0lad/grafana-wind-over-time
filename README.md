@@ -18,12 +18,34 @@ Wind direction and speed over time for Grafana 10.4 and later.
 
 ### Reading the sector–time map
 
-Color shows the mean speed while the wind came from a sector. Opacity shows how
-long it stayed there. Hover for the duration and percentage of the displayed
-window. For example, an hour with 45 minutes of S and 15 minutes of SW shows
-two blocks at 75% and 25% of the hour. The shorter one is fainter. Calm periods
-and gaps still count toward the hour. A brief observation stays visible because
-opacity runs from 20% to 100%. Empty sectors stay blank.
+Color shows the mean speed in each occupied sector. Block width shows the
+fraction of the displayed window spent in that sector. For 45 minutes of S and
+15 minutes of SW, the two blocks occupy 75% and 25% of their respective bins.
+Each block is centered in its angular bin. The 1.5 pixel minimum is capped at
+one bin. Hover for exact duration and speed. Calm periods and gaps count toward
+the window. **Time in sector → Opacity** restores the original full-width blocks.
+
+**Fit direction range** removes unused space around the observed sectors,
+including winds spanning north. Disable it for a fixed 0–360° axis. Use a
+fixed **Color scale maximum** in m/s for comparable colors across time ranges.
+Zero selects automatic scaling. A triangle marks sector means above the limit.
+The tooltip retains the full value.
+
+Optional overlays are off by default.
+
+- **Circular mean** traces the duration-weighted mean direction. It can fall
+  between two observed directions. The line breaks at gaps, undefined means
+  and jumps across the axis seam.
+- **Circular spread** shades one circular standard deviation on each side of
+  the mean. It describes variation in the wind direction within each window.
+- **Directional concentration (R)** plots the mean resultant length on a
+  separate 0–1 scale. Aligned winds approach 1. Opposing winds of equal
+  duration cancel at 0. Windows with fewer than two directional observations
+  are left blank.
+
+| Simulated S to SW transition at 5 m/s | Simulated north crossing with a gap and above-scale speeds |
+| --- | --- |
+| ![Duration and circular mean](docs/wind-sector-duration.png) | ![North crossing in light mode](docs/wind-sector-north.png) |
 
 ### Status colors and markers
 

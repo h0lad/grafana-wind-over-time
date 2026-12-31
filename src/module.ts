@@ -152,6 +152,61 @@ export const plugin = new PanelPlugin<Options>(WindHistoryPanel)
         defaultValue: DEFAULT_OPTIONS.showSpread,
         showIf: (options) => options.dataKind === 'instantaneous' && ['colour', 'aligned'].includes(options.view),
       })
+      .addRadio({
+        path: 'durationEncoding',
+        name: 'Time in sector',
+        category: [DISPLAY],
+        defaultValue: DEFAULT_OPTIONS.durationEncoding,
+        settings: {
+          options: [
+            { value: 'width', label: 'Block width' },
+            { value: 'opacity', label: 'Opacity' },
+          ],
+        },
+        showIf: (options) => options.view === 'sectors',
+      })
+      .addNumberInput({
+        path: 'speedMaximum',
+        name: 'Color scale maximum (m/s)',
+        category: [COLORS],
+        defaultValue: 0,
+        description:
+          'Use 0 for automatic scaling. A fixed limit keeps colors comparable across time ranges. Triangles mark values above the scale.',
+        settings: { min: 0, step: 1 },
+        showIf: (options) => options.view === 'sectors',
+      })
+      .addBooleanSwitch({
+        path: 'adaptiveAxis',
+        name: 'Fit direction range',
+        description: 'Zoom to occupied sectors across north. Disable for a fixed 360° axis.',
+        category: [DISPLAY],
+        defaultValue: DEFAULT_OPTIONS.adaptiveAxis,
+        showIf: (options) => options.view === 'sectors',
+      })
+      .addBooleanSwitch({
+        path: 'sectorMean',
+        name: 'Circular mean',
+        description: 'Connect adjacent windows with a defined mean direction.',
+        category: [DISPLAY],
+        defaultValue: DEFAULT_OPTIONS.sectorMean,
+        showIf: (options) => options.view === 'sectors',
+      })
+      .addBooleanSwitch({
+        path: 'sectorSpread',
+        name: 'Circular spread',
+        description: 'Shade one circular standard deviation on each side of the mean.',
+        category: [DISPLAY],
+        defaultValue: DEFAULT_OPTIONS.sectorSpread,
+        showIf: (options) => options.view === 'sectors' && options.sectorMean,
+      })
+      .addBooleanSwitch({
+        path: 'showConcentration',
+        name: 'Directional concentration (R)',
+        description: 'Show the mean resultant length from 0 (canceling directions) to 1 (consistent direction).',
+        category: [DISPLAY],
+        defaultValue: DEFAULT_OPTIONS.showConcentration,
+        showIf: (options) => options.view === 'sectors',
+      })
       .addSelect({
         path: 'sectorWidth',
         name: 'Sector width (°)',

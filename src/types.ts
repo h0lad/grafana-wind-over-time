@@ -28,6 +28,12 @@ export interface Options {
   calmThreshold: number;
 
   sectorWidth: number;
+  adaptiveAxis: boolean;
+  durationEncoding: 'width' | 'opacity';
+  sectorMean: boolean;
+  sectorSpread: boolean;
+  showConcentration: boolean;
+  speedMaximum: number;
   showSpread: boolean;
   forecastWindow: boolean;
   futureHours: number;
@@ -104,6 +110,12 @@ export const DEFAULT_OPTIONS: Options = {
   calmThreshold: 0.5,
 
   sectorWidth: 10,
+  adaptiveAxis: true,
+  durationEncoding: 'width',
+  sectorMean: false,
+  sectorSpread: false,
+  showConcentration: false,
+  speedMaximum: 0,
   showSpread: true,
   forecastWindow: false,
   futureHours: 56,

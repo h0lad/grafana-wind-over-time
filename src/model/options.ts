@@ -33,6 +33,18 @@ function validateIdentity(options: Options): void {
     throw new Error('The selected speed unit is not supported. Choose an explicit speed unit.');
   }
 
+  if (!['width', 'opacity'].includes(options.durationEncoding)) {
+    throw new Error('Choose width or opacity for sector duration.');
+  }
+  if (
+    !Number.isFinite(options.speedMaximum * 3.6) ||
+    !Number.isFinite(options.speedMaximum) ||
+    options.speedMaximum < 0 ||
+    (options.speedMaximum > 0 && options.speedMaximum < 0.001)
+  ) {
+    throw new Error('Use zero for automatic colors or a finite speed maximum of at least 0.001 m/s.');
+  }
+
   validateSpeedColourScale(options);
 
   if (!COLOUR_SCALES.some((scale) => scale.value === options.colourScale)) {

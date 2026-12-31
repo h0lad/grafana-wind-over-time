@@ -6,6 +6,9 @@ import { spreadIntervals } from '../model/circular';
 import { colourGradient, speedColour } from './palette';
 import { barbParts, directionSegments, niceMaximum, sampleBarbs, timeTicks } from './geometry';
 import { dateTimeLabel, dayIndex, timeLabel, yearLabel } from '../model/timezone';
+import { fullCircle, sectorAxis, project, compassTicks, speedTicks } from './sectorAxis';
+import type { Axis } from './sectorAxis';
+import { MeanOverlay, ConcentrationStrip } from './SectorOverlay';
 import type { BarbParts } from './geometry';
 
 export interface PlotTheme {
@@ -44,8 +47,6 @@ const STATUS_LABELS: Record<Window['state'], string> = {
   'direction-missing': 'Insufficient direction coverage',
   undefined: 'Mean direction undefined (resultant length is near zero)',
 };
-const DIRECTION_TICKS = [0, 90, 180, 270, 360];
-const COMPASS_POINTS = ['N', 'E', 'S', 'W', 'N'];
 const MIN_POINT_RADIUS = 0.9;
 const MAX_POINT_RADIUS = 2.7;
 const MIN_PLOT_HEIGHT = 240;
@@ -285,12 +286,16 @@ function TimeAxis({
 }
 
 function DirectionTicks({
+  axis,
+  pixels,
   angleToX,
   top,
   bottom,
   grid,
   secondary,
 }: {
+  axis: Axis;
+  pixels: number;
   angleToX: (angle: number) => number;
   top: number;
   bottom: number;
@@ -299,13 +304,13 @@ function DirectionTicks({
 }) {
   return (
     <>
-      {DIRECTION_TICKS.map((angle, index) => (
+      {compassTicks(axis, pixels).map(({ angle, label, degrees }) => (
         <g key={angle}>
           <line x1={angleToX(angle)} x2={angleToX(angle)} y1={top} y2={bottom} stroke={grid} strokeWidth={0.7} />
           <text x={angleToX(angle)} y={bottom + 21} textAnchor="middle" fill={secondary} fontSize={11}>
-            <tspan>{COMPASS_POINTS[index]}</tspan>
+            <tspan>{label}</tspan>
             <tspan x={angleToX(angle)} dy={18}>
-              {angle}°
+              {degrees}°
             </tspan>
           </text>
         </g>
@@ -365,6 +370,8 @@ function sectorOpacity(share: number): number {
 }
 
 function SectorLayer({
+  axis,
+  theme,
   analysis,
   angleToX,
   timeToY,
@@ -376,30 +383,63 @@ function SectorLayer({
   timeToY: (time: number) => number;
   maximum: number;
   clip: string;
+  axis: Axis;
+  theme: PlotTheme;
 }) {
   const unit = analysis.options.displayUnit;
+  const byWidth = analysis.options.durationEncoding === 'width';
+  const slot = angleToX(analysis.options.sectorWidth) - angleToX(0);
 
+  const blocks = analysis.rows.flatMap((row) =>
+    row.sectors.map((sector) => {
+      const share = Math.min(1, sector.duration / (row.end - row.start));
+      const center = angleToX(project((sector.lower + sector.upper) / 2, axis));
+      const width = byWidth ? Math.min(slot, Math.max(1.5, slot * share)) : slot;
+      const overflow = sector.speed > maximum;
+      return (
+        <g key={`${row.time}-${sector.lower}`}>
+          <rect
+            fillOpacity={byWidth ? 1 : sectorOpacity(share)}
+            x={center - width / 2}
+            y={timeToY(row.end)}
+            width={width}
+            height={Math.max(0.25, timeToY(row.start) - timeToY(row.end))}
+            fill={speedColour(Math.min(sector.speed, maximum), maximum, analysis.options.colourScale, analysis.options)}
+          >
+            <title>
+              {`${rowDescription(row, analysis)}\nSector: [${sector.lower}°, ${sector.upper}°)\nConditional mean speed: ${displaySpeed(sector.speed, unit).toFixed(2)} ${unit}\nDuration with data: ${(sector.duration / 1000).toFixed(1)} s (${(100 * share).toFixed(1)}% of window)${overflow ? ' · Above color scale' : ''}`}
+            </title>
+          </rect>
+          {overflow && (
+            <path
+              data-testid="speed-overflow"
+              pointerEvents="none"
+              transform={`translate(${center} ${timeToY(row.time)})`}
+              d="M-4 3L0 -4L4 3Z"
+              fill={theme.foreground}
+              stroke={theme.background}
+            />
+          )}
+        </g>
+      );
+    })
+  );
   return (
     <g clipPath={`url(#${clip})`}>
-      {analysis.rows.flatMap((row) =>
-        row.sectors.map((sector) => {
-          const share = Math.min(1, sector.duration / (row.end - row.start));
-          return (
-            <rect
-              fillOpacity={sectorOpacity(share)}
-              key={`${row.time}-${sector.lower}`}
-              x={angleToX(sector.lower)}
-              y={timeToY(row.end)}
-              width={angleToX(sector.upper) - angleToX(sector.lower)}
-              height={Math.max(0.25, timeToY(row.start) - timeToY(row.end))}
-              fill={speedColour(sector.speed, maximum, analysis.options.colourScale, analysis.options)}
-            >
-              <title>
-                {`${rowDescription(row, analysis)}\nSector: [${sector.lower}°, ${sector.upper}°)\nConditional mean speed: ${displaySpeed(sector.speed, unit).toFixed(2)} ${unit}\nDuration with data: ${(sector.duration / 1000).toFixed(1)} s (${(100 * share).toFixed(1)}% of window)`}
-              </title>
-            </rect>
-          );
-        })
+      {analysis.options.sectorMean ? (
+        <MeanOverlay
+          rows={analysis.rows}
+          axis={axis}
+          x={angleToX}
+          y={timeToY}
+          foreground={theme.foreground}
+          background={theme.background}
+          spread={analysis.options.sectorSpread}
+        >
+          {blocks}
+        </MeanOverlay>
+      ) : (
+        blocks
       )}
     </g>
   );
@@ -633,6 +673,7 @@ function QualityMarkers({
 }
 
 function ColourBar({
+  overflow,
   width,
   geometry,
   gradient,
@@ -647,6 +688,7 @@ function ColourBar({
   grid: string;
   secondary: string;
   displayMaximum: number;
+  overflow: boolean;
   unit: Options['displayUnit'];
 }) {
   const { right, top, bottom, plotHeight } = geometry;
@@ -654,9 +696,20 @@ function ColourBar({
   return (
     <g>
       <rect x={right + 20} y={top} width={12} height={plotHeight} fill={`url(#${gradient})`} stroke={grid} />
-      {[0, 1, 2, 3, 4].map((index) => (
-        <text key={index} x={right + 39} y={bottom - (index / 4) * plotHeight + 4} fill={secondary} fontSize={10}>
-          {Number((displayMaximum * (index / 4)).toPrecision(3))}
+      {overflow && (
+        <text x={right + 26} y={top - 9} textAnchor="middle" fill={secondary} fontSize={10}>
+          ▲<title>Above color scale</title>
+        </text>
+      )}
+      {speedTicks(displayMaximum, plotHeight).map((value) => (
+        <text
+          key={value}
+          x={right + 39}
+          y={bottom - (value / displayMaximum) * plotHeight + 4}
+          fill={secondary}
+          fontSize={10}
+        >
+          {Number(value.toPrecision(3))}
         </text>
       ))}
       <text
@@ -686,7 +739,10 @@ function plotHeading(view: View, analysis: Analysis, width: number, sampledCount
   const options = analysis.options;
 
   if (view === 'sectors') {
-    return `${windowLabel(analysis)} × ${options.sectorWidth}° · mean speed`;
+    const speed = width < 460 ? '' : ' · mean speed';
+    const mean = options.sectorMean ? ' · Mean direction' : '';
+    const spread = options.sectorMean && options.sectorSpread ? ' ±1 SD' : '';
+    return `${windowLabel(analysis)} × ${options.sectorWidth}°${speed}${mean}${spread}`;
   }
 
   if (view === 'barbs') {
@@ -734,7 +790,10 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
   const bottom = height - (view === 'barbs' ? barbLength + 16 : 90);
   const left = 92;
   const right = width - (coloured ? 85 : 24);
-  const directionRight = view === 'aligned' ? left + (right - left) * 0.61 : right;
+  const strip = view === 'sectors' && options.showConcentration;
+  const axis =
+    view === 'sectors' && options.adaptiveAxis ? sectorAxis(rows, options.sectorWidth, options.sectorMean) : fullCircle;
+  const directionRight = view === 'aligned' ? left + (right - left) * 0.61 : right - (strip ? 44 : 0);
   const plotHeight = bottom - top;
   const pointRadius = Math.max(
     MIN_POINT_RADIUS,
@@ -743,7 +802,7 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
   const geometry: PlotGeometry = { left, right, top, bottom, directionRight, plotHeight };
 
   const timeToY = (time: number) => bottom - ((time - range.from) / (range.to - range.from)) * plotHeight;
-  const angleToX = (angle: number) => left + (angle / 360) * (directionRight - left);
+  const angleToX = (angle: number) => left + ((angle - axis.start) / axis.span) * (directionRight - left);
   const peak = rows.reduce(
     (maximum, row) =>
       Math.max(
@@ -754,9 +813,10 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
     0
   );
   const roundedMaximum = niceMaximum(peak);
-  const maximum = SPEED_UNITS.every((unit) => Number.isFinite(displaySpeed(roundedMaximum, unit)))
+  const automaticMaximum = SPEED_UNITS.every((unit) => Number.isFinite(displaySpeed(roundedMaximum, unit)))
     ? roundedMaximum
     : peak;
+  const maximum = view === 'sectors' && options.speedMaximum > 0 ? options.speedMaximum : automaticMaximum;
   const displayMaximum = displaySpeed(maximum, options.displayUnit);
 
   const ticks = timeTicks(range.from, range.to, Math.max(2, Math.floor(plotHeight / 65)), analysis.timeZone);
@@ -773,7 +833,17 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
   let mainLayer: React.ReactNode;
 
   if (view === 'sectors') {
-    mainLayer = <SectorLayer analysis={analysis} angleToX={angleToX} timeToY={timeToY} maximum={maximum} clip={clip} />;
+    mainLayer = (
+      <SectorLayer
+        axis={axis}
+        theme={theme}
+        analysis={analysis}
+        angleToX={angleToX}
+        timeToY={timeToY}
+        maximum={maximum}
+        clip={clip}
+      />
+    );
   } else if (view === 'barbs') {
     mainLayer = (
       <BarbLayer
@@ -822,7 +892,7 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
       <desc>
         {coloured && colourScaleDescription(options)}
         {view === 'sectors' &&
-          'Color shows mean speed in each sector. Opacity increases with its share of the time window. '}
+          `Color shows mean speed in each sector. Block ${options.durationEncoding} increases with its share of the time window. `}
         {`Rejected records: ${analysis.rejected}. Edge windows clipped: ${analysis.partial}. `}
         {view === 'barbs' &&
           `Showing ${sampled.length} of ${rows.length} windows as wind barbs, without re-averaging. Half feather 5 kt, full feather 10 kt, flag 50 kt. Non-calm speeds below 2.5 kt use an unfeathered staff. `}
@@ -866,7 +936,15 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
         timeZone={analysis.timeZone}
       />
       {view !== 'barbs' && (
-        <DirectionTicks angleToX={angleToX} top={top} bottom={bottom} grid={theme.grid} secondary={theme.secondary} />
+        <DirectionTicks
+          axis={axis}
+          pixels={directionRight - left}
+          angleToX={angleToX}
+          top={top}
+          bottom={bottom}
+          grid={theme.grid}
+          secondary={theme.secondary}
+        />
       )}
       <StateBands
         rows={stateBands}
@@ -878,6 +956,17 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
         hatch={hatch}
       />
       {mainLayer}
+      {strip && (
+        <ConcentrationStrip
+          rows={rows}
+          x={right - 24}
+          y={timeToY}
+          colour={theme.foreground}
+          grid={theme.grid}
+          top={top}
+          bottom={bottom}
+        />
+      )}
       {forecastBoundary !== undefined && forecastBoundary > range.from && forecastBoundary < range.to && (
         <g>
           <line
@@ -919,6 +1008,7 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
       <rect x={left} y={top} width={directionRight - left} height={plotHeight} fill="none" stroke={theme.grid} />
       {view === 'colour' || view === 'sectors' ? (
         <ColourBar
+          overflow={view === 'sectors' && rows.some((r) => r.sectors.some((s) => s.speed > maximum))}
           width={width}
           geometry={geometry}
           gradient={gradient}
@@ -930,16 +1020,27 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
       ) : null}
       {view !== 'barbs' && (
         <text x={(left + directionRight) / 2} y={bottom + 61} textAnchor="middle" fill={theme.secondary} fontSize={11}>
-          {width < 800 ? 'Direction from true north (°)' : 'Direction from true north (°), clockwise · 0° ≡ 360°'}
+          {axis.span < 360
+            ? 'Direction from true north (°) · fitted'
+            : width < 800
+              ? 'Direction from true north (°)'
+              : 'Direction from true north (°), clockwise · 0° ≡ 360°'}
         </text>
       )}
       {view === 'sectors' && (
         <g transform={`translate(${width / 2 - 112} ${bottom + 80})`} fill={theme.secondary} fontSize={10}>
           <text>Time in sector</text>
           {[0.1, 0.5, 1].map((share, index) => (
-            <g key={share} transform={`translate(${80 + 50 * index} 0)`}>
-              <rect y={-9} width={12} height={10} fill={theme.foreground} fillOpacity={sectorOpacity(share)} />
-              <text x={16}>{share * 100}%</text>
+            <g key={share} transform={`translate(${78 + 53 * index} 0)`}>
+              <rect
+                x={options.durationEncoding === 'width' ? 9 * (1 - share) : 0}
+                y={-9}
+                width={options.durationEncoding === 'width' ? 18 * share : 18}
+                height={10}
+                fill={theme.foreground}
+                fillOpacity={options.durationEncoding === 'width' ? 1 : sectorOpacity(share)}
+              />
+              <text x={21}>{share * 100}%</text>
             </g>
           ))}
         </g>
