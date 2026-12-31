@@ -73,6 +73,33 @@ export const plugin = new PanelPlugin<Options>(WindHistoryPanel)
         defaultValue: DEFAULT_OPTIONS.directionField,
         settings: { placeholderText: 'Auto-detect', noFieldsMessage: 'No fields found' },
       })
+      .addFieldNamePicker({
+        path: 'gustField',
+        name: 'Gust field (optional)',
+        category: [DATA],
+        description:
+          'Enable the Gust reports view with a separate peak speed field. Each row is a report. Use the configured input speed unit.',
+        defaultValue: DEFAULT_OPTIONS.gustField,
+        settings: { placeholderText: 'Off', noFieldsMessage: 'No fields found' },
+      })
+      .addFieldNamePicker({
+        path: 'gustDirectionField',
+        name: 'Gust direction field (optional)',
+        category: [DATA],
+        description:
+          'Direction measured for this gust. Leave empty for a speed-only plot. Do not select ordinary wind direction.',
+        defaultValue: DEFAULT_OPTIONS.gustDirectionField,
+        settings: { placeholderText: 'No direction', noFieldsMessage: 'No fields found' },
+      })
+      .addBooleanSwitch({
+        path: 'showGustPeaks',
+        name: 'Compare window peaks with wind',
+        category: [DATA],
+        defaultValue: false,
+        description:
+          'For scalar reports in the wind frame only. The Gust reports view preserves all individual reports.',
+        showIf: (o) => Boolean(o.gustField) && !o.gustDirectionField && o.view !== 'gusts',
+      })
       .addSelect({
         path: 'inputUnit',
         name: 'Input speed unit',
@@ -232,10 +259,10 @@ export const plugin = new PanelPlugin<Options>(WindHistoryPanel)
         path: 'colourScale',
         name: 'Colors',
         category: [COLORS],
-        description: 'Color scale for the direction and sector views.',
+        description: 'Color scale for direction, sectors and directed gusts.',
         defaultValue: DEFAULT_OPTIONS.colourScale,
         settings: { options: COLOUR_SCALES },
-        showIf: (options) => ['colour', 'sectors'].includes(options.view),
+        showIf: (options) => ['colour', 'sectors', 'gusts'].includes(options.view),
       })
       .addRadio({
         path: 'speedColorInterpolation',
@@ -249,7 +276,8 @@ export const plugin = new PanelPlugin<Options>(WindHistoryPanel)
             { value: 'gradient', label: 'Gradient' },
           ],
         },
-        showIf: (options) => options.colourScale === 'speedStops' && ['colour', 'sectors'].includes(options.view),
+        showIf: (options) =>
+          options.colourScale === 'speedStops' && ['colour', 'sectors', 'gusts'].includes(options.view),
       })
       .addCustomEditor({
         id: 'speedColors',
@@ -259,7 +287,8 @@ export const plugin = new PanelPlugin<Options>(WindHistoryPanel)
         defaultValue: DEFAULT_OPTIONS.speedColors,
         editor: SpeedColorsEditor,
         description: 'Limits are stored in m/s, so changing the editing unit keeps the same physical limits.',
-        showIf: (options) => options.colourScale === 'speedStops' && ['colour', 'sectors'].includes(options.view),
+        showIf: (options) =>
+          options.colourScale === 'speedStops' && ['colour', 'sectors', 'gusts'].includes(options.view),
       })
   )
   .useFieldConfig({ disableStandardOptions: Object.values(FieldConfigProperty) });

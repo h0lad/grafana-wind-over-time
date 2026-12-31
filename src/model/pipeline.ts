@@ -496,7 +496,15 @@ export function analyze(
   selected: Range,
   context: AnalysisContext = {}
 ): Analysis {
-  const options = validate(input);
+  const original = validate(input);
+  const options = { ...original };
+  options.showGustPeaks = Boolean(
+    options.showGustPeaks && options.gustField && !options.gustDirectionField && options.view !== 'gusts'
+  );
+  if (options.view === 'gusts') {
+    options.dataKind = 'reported';
+    options.calmThreshold = 0;
+  }
   const timeZone = resolveTimeZone(context.timeZone ?? 'UTC');
 
   if (
@@ -548,6 +556,22 @@ export function analyze(
     }
   }
 
+  if (options.showGustPeaks && rows.length) {
+    let index = 0;
+    for (const sample of observations) {
+      if (sample.gust === undefined || sample.time < range.from || sample.time > range.to) {
+        continue;
+      }
+      while (index + 1 < rows.length && sample.time >= rows[index + 1].start) {
+        index++;
+      }
+      const row = rows[index];
+      if (sample.time >= row.start && sample.time <= row.end && (!row.gust || sample.gust > row.gust.speed)) {
+        row.gust = { time: sample.time, speed: sample.gust };
+      }
+    }
+  }
+
   const invalidDisplay = rows.some(
     (row) =>
       (row.speed !== null && !Number.isFinite(displaySpeed(row.speed, options.displayUnit))) ||
@@ -562,7 +586,7 @@ export function analyze(
 
   return {
     rows,
-    options,
+    options: options.view === 'gusts' ? original : options,
     range,
     gap,
     rejected,

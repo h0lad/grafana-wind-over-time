@@ -1,7 +1,7 @@
 import type { ColorInterpolation, SpeedColor } from './model/speedColors';
 import { DEFAULT_SPEED_COLORS } from './model/speedColors';
 
-export type View = 'colour' | 'aligned' | 'sectors' | 'barbs';
+export type View = 'colour' | 'aligned' | 'sectors' | 'barbs' | 'gusts';
 export type ColourScale = 'cividis' | 'viridis' | 'magma' | 'inferno' | 'speedStops';
 export type SpeedUnit = 'm/s' | 'km/h' | 'kn' | 'mph';
 export type State = 'wind' | 'calm' | 'missing' | 'direction-missing' | 'undefined';
@@ -12,6 +12,9 @@ export interface Options {
   frameRefId: string;
   timeField: string;
   speedField: string;
+  gustField: string;
+  gustDirectionField: string;
+  showGustPeaks: boolean;
   directionField: string;
 
   inputUnit: SpeedUnit;
@@ -40,6 +43,7 @@ export interface Options {
 }
 
 export interface Observation {
+  gust?: number;
   time: number;
   speed: number | null;
   direction: number | null;
@@ -58,6 +62,7 @@ export interface Sector {
 }
 
 export interface Window {
+  gust?: { time: number; speed: number };
   start: number;
   end: number;
   time: number;
@@ -94,6 +99,9 @@ export const DEFAULT_OPTIONS: Options = {
   frameRefId: '',
   timeField: '',
   speedField: '',
+  gustField: '',
+  gustDirectionField: '',
+  showGustPeaks: false,
   directionField: '',
 
   inputUnit: 'm/s',
@@ -126,6 +134,7 @@ export const VIEWS: Array<{ value: View; label: string }> = [
   { value: 'aligned', label: 'Direction and aligned speed' },
   { value: 'sectors', label: 'Sector–time speed map' },
   { value: 'barbs', label: 'Wind barbs' },
+  { value: 'gusts', label: 'Gust reports' },
 ];
 
 export const COLOUR_SCALES: Array<{ value: ColourScale; label: string }> = [

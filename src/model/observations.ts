@@ -21,6 +21,7 @@ interface WindFrame {
   timeField: Field;
   speedField: Field;
   directionField: Field;
+  gustField?: Field;
 }
 
 interface ObservationConversion {
@@ -65,7 +66,12 @@ function windFrame(frame: DataFrame, options: Options): WindFrame | undefined {
     return undefined;
   }
 
-  return { frame, timeField, speedField, directionField };
+  const gustField =
+    options.showGustPeaks && options.gustField ? pickField(frame.fields, options.gustField, 'number', /^$/) : undefined;
+  if (gustField && (gustField === speedField || gustField === directionField)) {
+    throw new Error('Choose a separate gust field.');
+  }
+  return { frame, timeField, speedField, directionField, gustField };
 }
 
 function selectWindFrame(series: DataFrame[], options: Options): WindFrame {
@@ -126,7 +132,11 @@ function deduplicate(observations: Observation[]): Observation[] {
     const previous = unique.at(-1);
 
     if (previous?.time === observation.time) {
-      if (previous.speed !== observation.speed || previous.direction !== observation.direction) {
+      if (
+        previous.speed !== observation.speed ||
+        previous.direction !== observation.direction ||
+        previous.gust !== observation.gust
+      ) {
         throw new Error(
           'Conflicting observations share a timestamp. Select one station and resolve the duplicate upstream.'
         );
@@ -139,8 +149,64 @@ function deduplicate(observations: Observation[]): Observation[] {
   return unique;
 }
 
+function extractGusts(series: DataFrame[], options: Options): Extraction {
+  if (!options.gustField) {
+    throw new Error('Select a gust speed field under Fields.');
+  }
+  const candidates = series
+    .filter((f) => !options.frameRefId || f.refId === options.frameRefId)
+    .flatMap((frame) => {
+      const time = pickField(frame.fields, options.timeField, 'time', TIME_NAMES);
+      const speed = pickField(frame.fields, options.gustField, 'number', /^$/);
+      if (!time || !speed) {
+        return [];
+      }
+      const direction = options.gustDirectionField
+        ? pickField(frame.fields, options.gustDirectionField, 'number', /^$/)
+        : undefined;
+      if (
+        direction === speed ||
+        (options.gustDirectionField && options.gustDirectionField === options.directionField) ||
+        options.gustField === options.speedField
+      ) {
+        throw new Error('Select separate fields for gust reports and ordinary wind.');
+      }
+      return [{ frame, time, speed, direction }];
+    });
+  if (candidates.length !== 1) {
+    throw new Error('Select one station frame with time and gust speed.');
+  }
+  const { frame, time, speed, direction } = candidates[0];
+  if (frame.length > MAX_OBSERVATIONS) {
+    throw new Error('Too many gust reports. Select a shorter range.');
+  }
+  let rejected = 0;
+  const observations: Observation[] = [];
+  for (let i = 0; i < frame.length; i++) {
+    const t = time.values[i];
+    if (!isFiniteNumber(t) || Math.abs(t) > MAX_TIMESTAMP_MS) {
+      rejected++;
+      continue;
+    }
+    const { observation } = convertObservation(t, speed.values[i], direction?.values[i], options);
+    if (observation.speed === null || observation.speed > 150) {
+      rejected++;
+      continue;
+    }
+    if (observation.speed === 0) {
+      observation.direction = null;
+    }
+    observations.push(observation);
+  }
+  observations.sort((a, b) => a.time - b.time);
+  return { observations, rejected };
+}
+
 export function extract(series: DataFrame[], options: Options): Extraction {
-  const { frame, timeField, speedField, directionField } = selectWindFrame(series, options);
+  if (options.view === 'gusts') {
+    return extractGusts(series, options);
+  }
+  const { frame, timeField, speedField, directionField, gustField } = selectWindFrame(series, options);
   const observations: Observation[] = [];
   let rejected = 0;
 
@@ -159,6 +225,14 @@ export function extract(series: DataFrame[], options: Options): Extraction {
       directionField.values[rowIndex],
       options
     );
+
+    const gust = gustField?.values[rowIndex];
+    if (isFiniteNumber(gust) && gust >= 0) {
+      const ms = gust * UNIT_SCALE[options.inputUnit];
+      if (Number.isFinite(displaySpeed(ms, options.displayUnit)) && ms <= 150) {
+        conversion.observation.gust = ms;
+      }
+    }
 
     if (!conversion.valid) {
       rejected += 1;

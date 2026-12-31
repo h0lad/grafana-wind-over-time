@@ -103,6 +103,11 @@ for (const size of sizes) {
               await expect(panel).toHaveAttribute('role', 'alert');
               continue;
             }
+            if (fault === 'nulls' || fault === 'clock-unit') {
+              await expect(panel).toHaveAttribute('role', 'status');
+              await expect(panel).toHaveText('No usable wind data in the selected time range.');
+              continue;
+            }
             const svg = panel.getByTestId('wind-history-plot');
             if ((await svg.count()) === 0) {
               await expect(panel).toContainText('Enlarge');

@@ -130,3 +130,15 @@ it('shows an explicit empty state outside the available dates', () => {
   expect(screen.getByRole('status')).toHaveTextContent('No usable wind data');
   expect(screen.queryByTestId('mock-plot')).toBeNull();
 });
+
+it('recovers the view selector when gust reports and ordinary wind are not both available', () => {
+  const options = { ...DEFAULT_OPTIONS, speedField: 'absent', gustField: 'speed' };
+  const { rerender } = render(<WindHistoryPanel {...props} options={options} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Show gust reports' }));
+  expect(props.onOptionsChange).toHaveBeenLastCalledWith({ ...options, view: 'gusts' });
+  rerender(<WindHistoryPanel {...props} options={{ ...options, view: 'gusts' }} />);
+  expect(screen.getByRole('button', { name: 'Download gust reports as CSV' })).toBeInTheDocument();
+  rerender(<WindHistoryPanel {...props} options={{ ...options, view: 'gusts', gustField: 'absent' }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Show wind' }));
+  expect(props.onOptionsChange).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'colour' }));
+});

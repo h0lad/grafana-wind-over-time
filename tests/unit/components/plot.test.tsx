@@ -363,3 +363,127 @@ describe('sector duration over twelve hours', () => {
     expect(screen.getByTestId('sector-spread')).toBeInTheDocument();
   });
 });
+
+it('keeps the first two-line time label above the compass axis without moving its gridline', () => {
+  const from = Date.UTC(2026, 6, 18);
+  const { container } = render(
+    <WindHistoryPlot
+      analysis={{ ...analysis, range: { from, to: from + 6 * 3600000 } }}
+      width={900}
+      height={500}
+      theme={theme}
+      view="sectors"
+    />
+  );
+  const label = Array.from(container.querySelectorAll('text')).find((el) => el.textContent === '18 Jul00:00')!;
+  const gridline = label.previousElementSibling!;
+  const clock = label.querySelectorAll('tspan')[1];
+  expect(Number(gridline.getAttribute('y1'))).toBe(410);
+  expect(Number(label.getAttribute('y')) + Number(clock.getAttribute('dy'))).toBeLessThanOrEqual(410);
+});
+
+it.each(['colour', 'aligned', 'barbs', 'sectors'] as View[])(
+  'draws peak reports as distinct, unconnected diamonds in %s',
+  (view) => {
+    const model = {
+      ...analysis,
+      options: { ...analysis.options, gustField: 'gust', showGustPeaks: true, displayUnit: 'km/h' as const },
+      rows: [{ ...row, gust: { time: 500, speed: 15 } }],
+    };
+    const { container } = render(
+      <WindHistoryPlot analysis={model} width={730} height={480} theme={theme} view={view} />
+    );
+    expect(screen.getByTestId('gust-peak')).toHaveTextContent('54.00 km/h');
+    expect(screen.getByTestId('gust-key')).toHaveTextContent('Gust');
+    expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
+  }
+);
+
+it('retains the sector plot with a compact peak label on narrow panels', () => {
+  const model = {
+    ...analysis,
+    options: { ...analysis.options, gustField: 'gust', showGustPeaks: true },
+    rows: [{ ...row, gust: { time: 500, speed: 15 } }],
+  };
+  render(<WindHistoryPlot analysis={model} width={390} height={390} theme={theme} view="sectors" />);
+  expect(screen.getByTestId('gust-compact')).toHaveTextContent('15 m/s');
+  expect(screen.queryByTestId('gust-key')).toBeNull();
+});
+
+it('separates simultaneous directions and exposes all speeds at identical positions', () => {
+  const rows = [0, 90, 225, 225, null].map((direction, i) => ({ ...row, direction, speed: i + 10 }));
+  const { container, rerender } = render(
+    <WindHistoryPlot analysis={{ ...analysis, rows }} width={730} height={480} theme={theme} view="gusts" />
+  );
+  const points = screen.getAllByTestId('gust-event');
+  expect(new Set(points.map((p) => p.getAttribute('transform'))).size).toBe(4);
+  expect(points[2]).toHaveTextContent('12.00 / 13.00');
+  expect(points[3]).toHaveTextContent('Direction unavailable');
+  expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
+  rerender(
+    <WindHistoryPlot analysis={{ ...analysis, rows: [rows[4]] }} width={350} height={300} theme={theme} view="gusts" />
+  );
+  expect(screen.getByText('Gust speed · m/s')).toBeInTheDocument();
+  rerender(
+    <WindHistoryPlot analysis={{ ...analysis, rows: [] }} width={350} height={300} theme={theme} view="gusts" />
+  );
+  expect(screen.getByRole('status')).toHaveTextContent('No gust reports');
+});
+
+it('keeps dense peaks visible, bounds tooltip size and abbreviates long axis titles', () => {
+  const rows = Array.from({ length: 5000 }, (_, i) => ({
+    ...row,
+    time: 500,
+    direction: i === 0 ? 90 : 180,
+    speed: i === 0 ? 150 : 5,
+  }));
+  const { container } = render(
+    <WindHistoryPlot
+      analysis={{ ...analysis, rows, timeZone: 'America/Argentina/Buenos_Aires' }}
+      width={350}
+      height={240}
+      theme={theme}
+      view="gusts"
+    />
+  );
+  const points = screen.getAllByTestId('gust-event');
+  expect(points).toHaveLength(2);
+  expect(points[0]).toHaveTextContent('4999 reports · Max 5.00');
+  expect(points[0].textContent!.length).toBeLessThan(150);
+  expect(points[1]).toHaveTextContent('150.00');
+  expect(container.textContent).toContain('Time ↑');
+});
+it('does not round a small positive peak to calm', () => {
+  render(
+    <WindHistoryPlot
+      analysis={{ ...analysis, rows: [{ ...row, speed: 0.001 }] }}
+      width={350}
+      height={240}
+      theme={theme}
+      view="gusts"
+    />
+  );
+  expect(screen.getByTestId('gust-event')).toHaveTextContent('0.001 m/s');
+  expect(screen.getByTestId('wind-history-plot')).toHaveAccessibleName(/Max 0.001 m\/s/);
+});
+
+it('distinguishes gusts one millisecond apart on the axis and in tooltips', () => {
+  render(
+    <WindHistoryPlot
+      analysis={{
+        ...analysis,
+        range: { from: 1001, to: 1002 },
+        rows: [
+          { ...row, time: 1001 },
+          { ...row, time: 1002 },
+        ],
+      }}
+      width={350}
+      height={240}
+      theme={theme}
+      view="gusts"
+    />
+  );
+  expect(screen.getAllByTestId('gust-event')[0]).toHaveTextContent('00:00:01.001');
+  expect(screen.getByTestId('wind-history-plot')).toHaveTextContent('00:01.002');
+});

@@ -52,8 +52,9 @@ for (const theme of ['dark', 'light']) {
 }
 
 test('switches all views within one plugin instance', async ({ page }) => {
-  await page.goto('/d/wind-over-time-example?orgId=1&kiosk');
-  const panel = page.getByTestId('wind-history-panel').first();
+  await page.goto('/d-solo/wind-over-time-example?orgId=1&panelId=1');
+  const panel = page.getByTestId('wind-history-panel');
+  await expect(panel.getByTestId('wind-history-plot')).toHaveAttribute('data-view', 'colour');
   for (const view of ['aligned', 'sectors', 'barbs', 'colour']) {
     await panel.getByLabel('Wind history view').selectOption(view);
     await expect(panel.getByTestId('wind-history-plot')).toHaveAttribute('data-view', view);

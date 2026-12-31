@@ -253,20 +253,33 @@ function TimeAxis({
   to: number;
   timeZone: string;
 }) {
+  const lineHeight = 15;
+  const bottom = timeToY(from);
+  const label = 'Time (' + timeZone + ') · ' + yearLabel(from, to, timeZone) + ' ↑';
+  const compact = label.length * 6.5 > bottom - timeToY(to) + 48;
   return (
     <>
       {ticks.map((tick, index) => {
-        const [date, clock] = timeLabel(tick, timeZone, to - from < 120000);
+        const [date, time] = timeLabel(tick, timeZone, to - from < 120000);
+        const clock = to - from < 1000 ? time.slice(3) + '.' + new Date(tick).toISOString().slice(-4, -1) : time;
         const showDate =
           index === 0 ||
           index === ticks.length - 1 ||
           dayIndex(tick, timeZone) !== dayIndex(ticks[index - 1], timeZone);
+        const y = timeToY(tick);
+        const clockY = Math.min(bottom, y + (showDate ? lineHeight - 4 : 4));
         return (
           <g key={tick}>
-            <line x1={left} x2={right} y1={timeToY(tick)} y2={timeToY(tick)} stroke={grid} strokeWidth={0.7} />
-            <text x={left - 15} y={timeToY(tick) + (showDate ? -4 : 4)} textAnchor="end" fontSize={11} fill={secondary}>
+            <line x1={left} x2={right} y1={y} y2={y} stroke={grid} strokeWidth={0.7} />
+            <text
+              x={left - 15}
+              y={showDate ? clockY - lineHeight : clockY}
+              textAnchor="end"
+              fontSize={11}
+              fill={secondary}
+            >
               {showDate && <tspan x={left - 15}>{date}</tspan>}
-              <tspan x={left - 15} dy={showDate ? 15 : 0}>
+              <tspan x={left - 15} dy={showDate ? lineHeight : 0}>
                 {clock}
               </tspan>
             </text>
@@ -279,7 +292,8 @@ function TimeAxis({
         fontSize={11}
         fill={secondary}
       >
-        Time ({timeZone}) · {yearLabel(from, to, timeZone)} ↑
+        {compact && <title>{label}</title>}
+        {compact ? 'Time ↑' : label}
       </text>
     </>
   );
@@ -562,6 +576,8 @@ function AlignedSpeedLayer({
   geometry,
   timeToY,
   pointRadius,
+  speedLeft,
+  theme,
   grid,
   secondary,
   amber,
@@ -572,6 +588,8 @@ function AlignedSpeedLayer({
   geometry: PlotGeometry;
   timeToY: (time: number) => number;
   pointRadius: number;
+  speedLeft: number;
+  theme: PlotTheme;
   grid: string;
   secondary: string;
   amber: string;
@@ -579,20 +597,37 @@ function AlignedSpeedLayer({
   maximum: number;
 }) {
   const { right, top, bottom, plotHeight } = geometry;
-  const speedLeft = geometry.directionRight + 52;
+
   const speedX = (value: number) => speedLeft + (value / maximum) * (right - speedLeft);
   const options = analysis.options;
   const linkGap = connectionGap(analysis);
+  const showGusts = options.showGustPeaks;
+  const windColor = showGusts ? theme.foreground : amber;
+  const steps = showGusts && right - speedLeft < 180 ? 2 : 4;
+  const gustCount = analysis.rows.filter((row) => row.gust).length;
+  const symbolSize = Math.max(1.5, Math.min(4, pointRadius + 1));
 
   return (
     <g>
-      {[0, 1, 2, 3, 4].map((index) => {
-        const position = speedLeft + (index / 4) * (right - speedLeft);
+      {showGusts && (
+        <g fontSize={11} data-testid="gust-key">
+          <line x1={speedLeft} x2={speedLeft + 12} y1={12} y2={12} stroke={windColor} strokeWidth={1.5} />
+          <text x={speedLeft + 16} y={16} fill={windColor}>
+            {options.dataKind === 'reported' ? 'Wind' : 'Mean'}
+          </text>
+          <path d="M0 -4L4 0L0 4L-4 0Z" transform={`translate(${speedLeft + 62} 12)`} fill={amber} />
+          <text x={speedLeft + 71} y={16} fill={amber}>
+            {gustCount ? 'Gust' : 'Gust –'}
+          </text>
+        </g>
+      )}
+      {Array.from({ length: steps + 1 }, (_, i) => i).map((index) => {
+        const position = speedLeft + (index / steps) * (right - speedLeft);
         return (
           <g key={index}>
             <line x1={position} x2={position} y1={top} y2={bottom} stroke={grid} strokeWidth={0.7} />
             <text x={position} y={bottom + 21} textAnchor="middle" fill={secondary} fontSize={11}>
-              {Number((displayMaximum * (index / 4)).toPrecision(3))}
+              {Number((displayMaximum * (index / steps)).toPrecision(3))}
             </text>
           </g>
         );
@@ -609,7 +644,7 @@ function AlignedSpeedLayer({
             x2={speedX(row.speed)}
             y1={timeToY(previous.time)}
             y2={timeToY(row.time)}
-            stroke={amber}
+            stroke={windColor}
             strokeWidth={1.2}
           >
             <title>{rowDescription(row, analysis)}</title>
@@ -624,12 +659,38 @@ function AlignedSpeedLayer({
             cx={speedX(row.speed!)}
             cy={timeToY(row.time)}
             r={Math.min(1.5, pointRadius)}
-            fill={amber}
+            fill={windColor}
           >
             <title>{rowDescription(row, analysis)}</title>
           </circle>
         ))}
-      <rect x={speedLeft} y={top} width={right - speedLeft} height={plotHeight} stroke={grid} fill="none" />
+      {showGusts &&
+        analysis.rows.map(
+          ({ gust }) =>
+            gust && (
+              <path
+                key={gust.time}
+                data-testid="gust-peak"
+                transform={`translate(${speedX(gust.speed)} ${timeToY(gust.time)}) scale(${symbolSize})`}
+                d="M0 -1L1 0L0 1L-1 0Z"
+                fill={amber}
+                stroke={theme.background}
+                strokeWidth={0.75}
+                vectorEffect="non-scaling-stroke"
+              >
+                <title>{`Peak gust · ${displaySpeed(gust.speed, options.displayUnit).toFixed(2)} ${options.displayUnit}\nReported ${dateTimeLabel(gust.time, analysis.timeZone)}`}</title>
+              </path>
+            )
+        )}
+      <rect
+        pointerEvents="none"
+        x={speedLeft}
+        y={top}
+        width={right - speedLeft}
+        height={plotHeight}
+        stroke={grid}
+        fill="none"
+      />
       <text x={(speedLeft + right) / 2} y={bottom + 61} textAnchor="middle" fill={secondary} fontSize={11}>
         Speed ({options.displayUnit})
       </text>
@@ -761,6 +822,191 @@ function plotHeading(view: View, analysis: Analysis, width: number, sampledCount
   return `${windowLabel(analysis)} circular mean${spreadLabel}`;
 }
 
+function gustSpeedText(value: number, decimals: number) {
+  return value > 0 && value < 10 ** -decimals ? Number(value.toPrecision(2)).toString() : value.toFixed(decimals);
+}
+
+function GustPlot({ analysis, width, height, theme, forecastBoundary }: Props) {
+  const gradient = 'gust-' + useId().replace(/:/g, '');
+  const { rows, range, options, timeZone } = analysis;
+  if (!rows.length) {
+    return <div role="status">No gust reports in the selected time range.</div>;
+  }
+  const directed = rows.some((r) => r.direction !== null);
+  const unknown = directed && rows.some((r) => r.direction === null);
+  const peak = rows.reduce((m, r) => Math.max(m, r.speed!), 0);
+  const unit = options.displayUnit;
+  const displayedPeak = displaySpeed(peak, unit);
+  const step = 10 ** Math.floor(Math.log10(Math.max(1, displayedPeak))) / 2;
+  const displayMaximum = Math.max(1, Math.ceil(displayedPeak / step) * step);
+  const maximum = displayMaximum / displaySpeed(1, unit);
+  const top = 36,
+    bottom = height - 90,
+    left = 92,
+    right = width - (directed ? 85 : 24),
+    directionRight = right - (unknown ? 44 : 0),
+    plotHeight = bottom - top;
+  const geometry = { top, bottom, left, right, directionRight, plotHeight };
+  const y = (t: number) => bottom - ((t - range.from) / (range.to - range.from)) * plotHeight;
+  const ticks =
+    range.to - range.from < 1000
+      ? [range.from, range.to]
+      : timeTicks(range.from, range.to, Math.max(2, Math.floor(plotHeight / 65)), timeZone);
+  const x = (a: number) => left + ((directionRight - left) * a) / (directed ? 360 : displayMaximum);
+  const { grid, secondary } = theme;
+  const marks = new Map<string, { row: Window; speeds: number[] }>();
+  for (const row of rows) {
+    const key = row.time + '@' + (directed ? row.direction : row.speed);
+    const mark = marks.get(key);
+    if (mark) {
+      mark.speeds.push(row.speed!);
+      if (row.speed! > mark.row.speed!) {
+        mark.row = row;
+      }
+    } else {
+      marks.set(key, { row, speeds: [row.speed!] });
+    }
+  }
+  const heading = 'Gust reports · n=' + rows.length + ' · Max ' + gustSpeedText(displayedPeak, 1) + ' ' + unit;
+  const radius = Math.min(5.5, Math.max(1.25, Math.sqrt(((directionRight - left) * plotHeight) / marks.size) * 0.34));
+  const ordered = Array.from(marks).sort((a, b) => a[1].row.speed! - b[1].row.speed!);
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      data-testid="wind-history-plot"
+      data-view="gusts"
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      aria-label={heading}
+      style={{ display: 'block', fontFamily: theme.fontFamily ?? 'Arial, sans-serif' }}
+    >
+      <desc>
+        Coincident reports share a diamond. Peak speeds are drawn last. Time runs upward. No inferred direction or
+        duration.
+      </desc>
+      <PlotDefs
+        gradient={gradient}
+        hatch={gradient + 'h'}
+        clip={gradient + 'c'}
+        options={options}
+        maximum={maximum}
+        coloured={directed}
+        secondary={secondary}
+        left={left}
+        top={top}
+        directionRight={directionRight}
+        plotHeight={plotHeight}
+      />
+      <rect width={width} height={height} fill={theme.background} />
+      <text x={left} y={17} fill={theme.foreground} fontSize={12}>
+        {heading}
+      </text>
+      <TimeAxis
+        ticks={ticks}
+        timeToY={y}
+        left={left}
+        right={right}
+        grid={grid}
+        secondary={secondary}
+        from={range.from}
+        to={range.to}
+        timeZone={timeZone}
+      />
+      {directed ? (
+        <>
+          <DirectionTicks
+            axis={fullCircle}
+            pixels={directionRight - left}
+            angleToX={x}
+            top={top}
+            bottom={bottom}
+            grid={grid}
+            secondary={secondary}
+          />
+          <ColourBar
+            width={width}
+            geometry={geometry}
+            gradient={gradient}
+            grid={grid}
+            secondary={secondary}
+            displayMaximum={displayMaximum}
+            unit={unit}
+            overflow={false}
+          />
+        </>
+      ) : (
+        speedTicks(displayMaximum, directionRight - left).map((v) => (
+          <g key={v}>
+            <line x1={x(v)} x2={x(v)} y1={top} y2={bottom} stroke={grid} />
+            <text x={x(v)} y={bottom + 20} textAnchor="middle" fill={secondary} fontSize={11}>
+              {Number(v.toFixed(2))}
+            </text>
+          </g>
+        ))
+      )}
+      {unknown && (
+        <g>
+          <rect x={right - 25} width={26} y={top} height={plotHeight} fill={secondary} opacity={0.1} />
+          <text x={right - 12} y={bottom + 18} textAnchor="middle" fill={secondary}>
+            ?
+          </text>
+        </g>
+      )}
+      {forecastBoundary !== undefined && forecastBoundary > range.from && forecastBoundary < range.to && (
+        <line
+          x1={left}
+          x2={right}
+          y1={y(forecastBoundary)}
+          y2={y(forecastBoundary)}
+          stroke={secondary}
+          strokeDasharray="5 4"
+        >
+          <title>Forecast start</title>
+        </line>
+      )}
+      {ordered.map(([key, { row: r, speeds }]) => {
+        const speed = displaySpeed(r.speed!, unit);
+        const px = !directed ? x(speed) : r.direction === null ? right - 12 : x(r.direction);
+        return (
+          <path
+            key={key}
+            data-testid="gust-event"
+            transform={`translate(${px},${y(r.time)})`}
+            d={`M0 ${-radius} L${radius} 0 0 ${radius} ${-radius} 0 Z`}
+            fill={directed ? speedColour(r.speed!, maximum, options.colourScale, options) : theme.amber}
+            stroke={theme.foreground}
+            strokeOpacity={0.75}
+            strokeWidth={Math.min(radius * 0.16, 0.8) * (speeds.length > 1 ? 2.5 : 1)}
+          >
+            <title>
+              {dateTimeLabel(r.time, timeZone) +
+                (r.time % 1000 ? '.' + new Date(r.time).toISOString().slice(-4, -1) : '') +
+                ' · ' +
+                (speeds.length > 12
+                  ? speeds.length + ' reports · Max ' + gustSpeedText(speed, 2)
+                  : speeds.map((v) => gustSpeedText(displaySpeed(v, unit), 2)).join(' / ')) +
+                ' ' +
+                unit +
+                ' · ' +
+                (r.direction === null ? 'Direction unavailable' : 'From ' + Number(r.direction.toFixed(2)) + '°')}
+            </title>
+          </path>
+        );
+      })}
+      <text x={(left + directionRight) / 2} y={bottom + 59} textAnchor="middle" fontSize={12} fill={theme.foreground}>
+        {directed ? 'Gust direction · from' : 'Gust speed · ' + unit}
+      </text>
+      {unknown && (
+        <text x={(left + directionRight) / 2} y={bottom + 77} textAnchor="middle" fontSize={11} fill={secondary}>
+          ? · Direction unavailable ({rows.filter((r) => r.direction === null).length})
+        </text>
+      )}
+    </svg>
+  );
+}
+
 export function WindHistoryPlot({ analysis, width, height, theme, view, forecastBoundary }: Props) {
   const key = useId().replace(/:/g, '');
   const gradient = `speed-${key}`;
@@ -777,6 +1023,19 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
     );
   }
 
+  if (view === 'gusts') {
+    return (
+      <GustPlot
+        analysis={analysis}
+        width={width}
+        height={height}
+        theme={theme}
+        view={view}
+        forecastBoundary={forecastBoundary}
+      />
+    );
+  }
+
   if (view === 'sectors' && options.dataKind !== 'instantaneous') {
     return (
       <div role="status" style={{ padding: 16, color: theme.secondary }}>
@@ -785,15 +1044,23 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
     );
   }
 
+  const showGusts = options.showGustPeaks && width >= 560;
+  const compactGust = options.showGustPeaks && !showGusts;
+  const gustPeak = options.showGustPeaks ? rows.reduce((max, row) => Math.max(max, row.gust?.speed ?? -1), -1) : -1;
   const barbLength = rows.reduce((longest, row) => Math.max(longest, barbLengthOf(barbParts(row.speed ?? 0))), 29);
   const top = view === 'barbs' ? barbLength + 36 : 36;
-  const bottom = height - (view === 'barbs' ? barbLength + 16 : 90);
+  const bottom = height - (view === 'barbs' ? Math.max(barbLength + 16, showGusts ? 78 : 0) : 90);
   const left = 92;
-  const right = width - (coloured ? 85 : 24);
+  const insetScale = coloured && showGusts;
+  const right = width - (coloured && !insetScale ? 85 : 24);
   const strip = view === 'sectors' && options.showConcentration;
   const axis =
     view === 'sectors' && options.adaptiveAxis ? sectorAxis(rows, options.sectorWidth, options.sectorMean) : fullCircle;
-  const directionRight = view === 'aligned' ? left + (right - left) * 0.61 : right - (strip ? 44 : 0);
+  const speedLane = view === 'aligned' || showGusts;
+  const speedLeft = showGusts
+    ? right - Math.max(115, Math.round((right - left) * 0.31))
+    : left + (right - left) * 0.61 + 52;
+  const directionRight = (speedLane ? speedLeft - (insetScale ? 110 : showGusts ? 44 : 52) : right) - (strip ? 44 : 0);
   const plotHeight = bottom - top;
   const pointRadius = Math.max(
     MIN_POINT_RADIUS,
@@ -819,10 +1086,11 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
   const maximum = view === 'sectors' && options.speedMaximum > 0 ? options.speedMaximum : automaticMaximum;
   const displayMaximum = displaySpeed(maximum, options.displayUnit);
 
+  const speedMaximum = showGusts && gustPeak > peak ? niceMaximum(gustPeak) : showGusts ? automaticMaximum : maximum;
   const ticks = timeTicks(range.from, range.to, Math.max(2, Math.floor(plotHeight / 65)), analysis.timeZone);
   const barbLimit = Math.max(2, Math.floor(plotHeight / (2 * barbLength + 14)));
   const sampled = sampleBarbs(rows, barbLimit, (range.to - range.from) / (barbLimit - 1));
-  const heading = plotHeading(view, analysis, width, sampled.length, rows.length);
+  const heading = plotHeading(view, analysis, showGusts ? directionRight : width, sampled.length, rows.length);
   const viewLabel = VIEWS.find((option) => option.value === view)?.label ?? view;
 
   const stateBands = rows.filter(
@@ -849,7 +1117,7 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
       <BarbLayer
         sampled={sampled}
         analysis={analysis}
-        geometry={geometry}
+        geometry={{ ...geometry, right: directionRight }}
         timeToY={timeToY}
         amber={theme.amber}
         foreground={theme.foreground}
@@ -890,6 +1158,8 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
     >
       <title>{`Wind over Time: ${viewLabel}`}</title>
       <desc>
+        {showGusts &&
+          'Diamonds show supplied gust maxima at report time. Gusts have no inferred direction or duration. '}
         {coloured && colourScaleDescription(options)}
         {view === 'sectors' &&
           `Color shows mean speed in each sector. Block ${options.durationEncoding} increases with its share of the time window. `}
@@ -917,9 +1187,22 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
       />
       <rect width={width} height={height} fill={theme.background} />
       <text x={left} y={16} fill={theme.secondary} fontSize={11}>
-        {heading}
+        {compactGust
+          ? view === 'barbs'
+            ? 'Wind · kt'
+            : view === 'sectors'
+              ? windowLabel(analysis)
+              : 'Direction'
+          : heading}
       </text>
-      {view === 'aligned' && (
+      {compactGust && (
+        <text x={width - 14} y={16} fill={theme.amber} fontSize={11} textAnchor="end" data-testid="gust-compact">
+          {gustPeak < 0
+            ? 'Gust –'
+            : `◆ Max gust ${Number(displaySpeed(gustPeak, options.displayUnit).toFixed(1))} ${options.displayUnit}`}
+        </text>
+      )}
+      {view === 'aligned' && !showGusts && (
         <text x={directionRight + 52} y={16} fill={theme.secondary} fontSize={11}>
           {options.dataKind === 'reported' ? 'Reported speed' : 'Scalar mean speed'}
         </text>
@@ -928,7 +1211,7 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
         ticks={ticks}
         timeToY={timeToY}
         left={left}
-        right={right}
+        right={insetScale ? directionRight : right}
         grid={theme.grid}
         secondary={theme.secondary}
         from={range.from}
@@ -959,7 +1242,7 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
       {strip && (
         <ConcentrationStrip
           rows={rows}
-          x={right - 24}
+          x={directionRight + 20}
           y={timeToY}
           colour={theme.foreground}
           grid={theme.grid}
@@ -972,20 +1255,55 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
           <line
             data-testid="forecast-boundary"
             x1={left}
-            x2={right}
+            x2={insetScale ? directionRight : right}
             y1={timeToY(forecastBoundary)}
             y2={timeToY(forecastBoundary)}
             stroke={theme.foreground}
             strokeWidth={1.5}
             strokeDasharray="6 4"
           />
-          <text x={left + 6} y={timeToY(forecastBoundary) - 7} fill={theme.foreground} fontSize={10}>
-            {`Prognosestart · ${dateTimeLabel(forecastBoundary, analysis.timeZone)}`}
+          <text
+            x={left + 6}
+            y={timeToY(forecastBoundary) - 7}
+            fill={theme.foreground}
+            stroke={theme.background}
+            strokeWidth={3}
+            paintOrder="stroke"
+            fontSize={10}
+          >
+            {directionRight - left < 190
+              ? 'Prognosestart'
+              : `Prognosestart · ${dateTimeLabel(forecastBoundary, analysis.timeZone)}`}
           </text>
         </g>
       )}
-      {view === 'aligned' && (
+      {insetScale &&
+        ticks.map((t) => (
+          <line
+            key={t}
+            x1={speedLeft}
+            x2={right}
+            y1={timeToY(t)}
+            y2={timeToY(t)}
+            stroke={theme.grid}
+            strokeWidth={0.7}
+          />
+        ))}
+      {insetScale && forecastBoundary !== undefined && forecastBoundary > range.from && forecastBoundary < range.to && (
+        <line
+          x1={speedLeft}
+          x2={right}
+          y1={timeToY(forecastBoundary)}
+          y2={timeToY(forecastBoundary)}
+          stroke={theme.foreground}
+          strokeWidth={1.5}
+          strokeDasharray="6 4"
+        />
+      )}
+      {speedLane && (
         <AlignedSpeedLayer
+          theme={theme}
+          speedLeft={speedLeft}
           analysis={analysis}
           geometry={geometry}
           timeToY={timeToY}
@@ -993,8 +1311,8 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
           grid={theme.grid}
           secondary={theme.secondary}
           amber={theme.amber}
-          displayMaximum={displayMaximum}
-          maximum={maximum}
+          displayMaximum={displaySpeed(speedMaximum, options.displayUnit)}
+          maximum={speedMaximum}
         />
       )}
       <QualityMarkers
@@ -1009,8 +1327,8 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
       {view === 'colour' || view === 'sectors' ? (
         <ColourBar
           overflow={view === 'sectors' && rows.some((r) => r.sectors.some((s) => s.speed > maximum))}
-          width={width}
-          geometry={geometry}
+          width={insetScale ? speedLeft - 25 : width}
+          geometry={insetScale ? { ...geometry, right: speedLeft - 110 } : geometry}
           gradient={gradient}
           grid={theme.grid}
           secondary={theme.secondary}
@@ -1022,7 +1340,7 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
         <text x={(left + directionRight) / 2} y={bottom + 61} textAnchor="middle" fill={theme.secondary} fontSize={11}>
           {axis.span < 360
             ? 'Direction from true north (°) · fitted'
-            : width < 800
+            : showGusts || width < 800
               ? 'Direction from true north (°)'
               : 'Direction from true north (°), clockwise · 0° ≡ 360°'}
         </text>

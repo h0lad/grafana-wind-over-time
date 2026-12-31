@@ -73,7 +73,7 @@ function buttonStyle(theme: GrafanaTheme2, colours: PlotTheme): React.CSSPropert
   };
 }
 
-function csvRow(row: Window, unit: SpeedUnit): string {
+function csvRow(row: Window, unit: SpeedUnit, gusts: boolean): string {
   const values = [
     new Date(row.start).toISOString(),
     new Date(row.end).toISOString(),
@@ -87,13 +87,36 @@ function csvRow(row: Window, unit: SpeedUnit): string {
     row.calmFraction ?? '',
   ];
 
+  if (gusts) {
+    values.push(
+      row.gust ? displaySpeed(row.gust.speed, unit) : '',
+      row.gust ? new Date(row.gust.time).toISOString() : ''
+    );
+  }
   return values.join(',');
 }
 
 function csvContent(analysis: Analysis): string {
   const unit = analysis.options.displayUnit;
-  const header = csvHeader(unit).join(',');
-  const lines = analysis.rows.map((row) => csvRow(row, unit));
+  if (analysis.options.view === 'gusts') {
+    return [
+      ['report_utc', `gust_speed_${unit}`, 'gust_from_true_north_deg'].join(','),
+      ...analysis.rows.map((row) =>
+        [
+          new Date(row.time).toISOString(),
+          Number(displaySpeed(row.speed!, unit).toPrecision(15)),
+          row.direction ?? '',
+        ].join(',')
+      ),
+    ].join('\r\n');
+  }
+  const gusts = analysis.options.showGustPeaks;
+  const fields = csvHeader(unit);
+  if (gusts) {
+    fields.push(`peak_gust_${unit}`, 'gust_report_utc');
+  }
+  const header = fields.join(',');
+  const lines = analysis.rows.map((row) => csvRow(row, unit, gusts));
 
   return [header, ...lines].join('\r\n');
 }
@@ -151,7 +174,7 @@ function SelectControl({ label, color, children }: React.PropsWithChildren<{ lab
 }
 
 function PanelControls({ options, stacked, colours, button, onOptionsChange, onCsv, onSvg }: ControlsProps) {
-  const showColours = options.view === 'colour' || options.view === 'sectors';
+  const showColours = options.view === 'colour' || options.view === 'sectors' || options.view === 'gusts';
   const controlsHeight = stacked ? 72 : 38;
 
   return (
@@ -173,7 +196,7 @@ function PanelControls({ options, stacked, colours, button, onOptionsChange, onC
           onChange={(event) => onOptionsChange({ ...options, view: event.target.value as View })}
           style={{ ...button, minWidth: 0, flex: 1, maxWidth: 240 }}
         >
-          {VIEWS.map((view) => (
+          {VIEWS.filter((v) => v.value !== 'gusts' || options.gustField).map((view) => (
             <option key={view.value} value={view.value}>
               {view.label}
             </option>
@@ -220,7 +243,11 @@ function PanelControls({ options, stacked, colours, button, onOptionsChange, onC
         </SelectControl>
       </div>
       <div style={{ display: 'flex', gap: 8, gridArea: stacked ? '1 / 2 / 2 / 3' : '1 / 3 / 2 / 4' }}>
-        <button style={button} onClick={onCsv} aria-label="Download window statistics as CSV">
+        <button
+          style={button}
+          onClick={onCsv}
+          aria-label={options.view === 'gusts' ? 'Download gust reports as CSV' : 'Download window statistics as CSV'}
+        >
           CSV
         </button>
         <button style={button} onClick={onSvg} aria-label="Download chart as SVG">
@@ -255,18 +282,29 @@ function PanelBody({ data, options, timeRange, timeZone, width, height, onOption
 
   const colours = panelTheme(theme);
 
+  const recover = options.gustField && (
+    <div style={{ marginTop: 8 }}>
+      <button
+        style={buttonStyle(theme, colours)}
+        onClick={() => onOptionsChange({ ...options, view: options.view === 'gusts' ? 'colour' : 'gusts' })}
+      >
+        {options.view === 'gusts' ? 'Show wind' : 'Show gust reports'}
+      </button>
+    </div>
+  );
   if (!result.analysis) {
     return (
       <MessagePanel width={width} height={height} role="alert" color={colours.foreground} padding={16}>
         {result.error}
+        {recover}
       </MessagePanel>
     );
   }
 
-  if (!result.analysis.rows.length) {
+  if (!result.analysis.rows.length && result.analysis.options.view !== 'gusts') {
     return (
       <MessagePanel width={width} height={height} role="status" color={colours.secondary} padding={16}>
-        No usable wind data in the selected time range.
+        No usable wind data in the selected time range.{recover}
       </MessagePanel>
     );
   }
@@ -281,7 +319,7 @@ function PanelBody({ data, options, timeRange, timeZone, width, height, onOption
 
   const analysis = result.analysis;
   const viewOptions = analysis.options;
-  const showColours = viewOptions.view === 'colour' || viewOptions.view === 'sectors';
+  const showColours = viewOptions.view === 'colour' || viewOptions.view === 'sectors' || viewOptions.view === 'gusts';
   const stacked = width < (showColours ? 680 : 480);
   const controlsHeight = stacked ? 72 : 38;
 

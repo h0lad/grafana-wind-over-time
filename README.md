@@ -69,6 +69,40 @@ Optional overlays are off by default.
 | Display        | Sector width and optional circular standard deviation                                              |
 | Colors         | Cividis, Viridis, Magma, Inferno or custom speed limits, with fixed bands or an Oklab gradient     |
 
+## Optional gust reports
+
+Choose **Fields → Gust field (optional)** and the **Gust reports** view.
+Supply a single frame with one row per report, a timestamp and a peak
+speed in the configured input unit. No ordinary wind fields are required.
+For directional reports select **Gust direction field (optional)** with
+the bearing of each peak in that row. Several bearings can share the same
+time. Diamonds show direction and colour shows speed. The ? column holds
+reports without a usable direction, including zero speed. When no bearing
+is available anywhere, the horizontal axis shows speed instead.
+At identical coordinates a heavier outline marks multiple reports. Colour
+shows the highest speed there. Hover for up to twelve speeds. Larger groups show their count
+and maximum. CSV retains all rows. In dense plots the diamonds shrink
+and faster gusts are drawn last to keep peaks visible. Remove duplicate deliveries upstream. Only supplied reports are
+used. Missing, negative and non-finite values and speeds above 150 m/s
+are omitted. A zero is a valid report.
+
+For scalar gusts in the ordinary wind frame, leave the gust direction
+empty and enable **Compare window peaks with wind** in a wind view.
+The line shows wind speed. Each diamond marks the maximum reported gust
+in a window at its original report time. Equal maxima keep the earliest
+report. In reported mode each point retains its own timestamp. The speed
+axis includes both series. Gusts have no connecting line, forward hold,
+sector direction or effect on the colour scale. The CSV adds the gust
+speed and UTC report time. On compact charts below 560 px a peak label
+replaces the extra axis. The aligned view still requires 560 px.
+
+The report timestamp is not necessarily the instant of the peak.
+[Open-Meteo](https://open-meteo.com/en/docs) reports the maximum of the
+preceding hour in its hourly gust field. A sampled wind speed or a
+direction at the end of that hour cannot establish the gust direction.
+For measured gusts, check the instrument averaging period, for example
+the [Met Office three-second definition](https://weather.metoffice.gov.uk/guides/observations/how-we-measure-wind).
+
 ## Forecast window
 
 Grafana’s **Last** selection sets the maximum lookback. With 30 days selected

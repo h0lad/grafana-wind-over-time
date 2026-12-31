@@ -506,3 +506,110 @@ describe('data-bounded chart range', () => {
     expect(result.rows).toHaveLength(1344);
   });
 });
+
+describe('optional gust reports', () => {
+  const gustFrame = (gusts: unknown[]) => {
+    const f = frame(gusts.map((_, i) => [i * 1000, 3.6, 180]));
+    f.fields.push({ ...f.fields[1], name: 'gust', values: gusts });
+    return f;
+  };
+  const settings = opts({ gustField: 'gust', showGustPeaks: true, inputUnit: 'km/h' });
+  it('keeps the largest report at its timestamp without holding it across windows', () => {
+    const data = gustFrame([0, 36, null, NaN, -1, Infinity, 720, 0]);
+    const selected = { from: 0, to: 8000 };
+    const result = analyze([data], settings, selected);
+    expect(result.rows.map((row) => row.gust)).toEqual([
+      { time: 1000, speed: 10 },
+      undefined,
+      undefined,
+      { time: 7000, speed: 0 },
+    ]);
+    expect(result.rows.every((row) => row.speed === 1)).toBe(true);
+    const disabled = analyze([data], { ...settings, gustField: '' }, selected);
+    expect(disabled.rows.every((row) => !row.gust)).toBe(true);
+    expect(disabled.rows.map((r) => r.sectors)).toEqual(result.rows.map((r) => r.sectors));
+  });
+  it('keeps reported timestamps and excludes peaks outside the selection', () => {
+    const result = analyze(
+      [gustFrame([90, 18, null, 36, 90])],
+      { ...settings, dataKind: 'reported' },
+      { from: 1000, to: 3000 }
+    );
+    expect(result.rows.map((r) => r.gust?.speed)).toEqual([5, undefined, 10]);
+  });
+  it('rejects speed reused as a gust field and conflicting duplicate peaks', () => {
+    const f = gustFrame([12, 36]);
+    expect(() => analyze([f], { ...settings, gustField: 'speed' }, { from: 0, to: 2000 })).toThrow('separate gust');
+    f.fields[0].values = [0, 0];
+    expect(() => analyze([f], settings, { from: 0, to: 2000 })).toThrow('Conflicting');
+  });
+});
+
+describe('independent gust reports', () => {
+  const sample = frame([
+    [1000, 9, 360],
+    [1000, 11, 90],
+    [1000, 13, 225],
+    [1001, 8, null],
+    [1002, 0, 180],
+    [1003, 151, 10],
+    [1004, null, 0],
+    [NaN, 12, 270],
+    [1005, 6, 361],
+  ]);
+  sample.fields[1].name = 'peak';
+  sample.fields[2].name = 'bearing';
+  const settings = opts({ view: 'gusts', gustField: 'peak', gustDirectionField: 'bearing', calmThreshold: 20 });
+  const range = { from: 0, to: 2000 };
+  it('retains three simultaneous directions, no holds or mean wind dependencies', () => {
+    const model = analyze([sample], settings, range, { fitToData: true });
+    expect(model.rows.map((r) => [r.speed, r.direction])).toEqual([
+      [9, 0],
+      [11, 90],
+      [13, 225],
+      [8, null],
+      [0, null],
+      [6, null],
+    ]);
+    expect(model.rejected).toBe(3);
+    expect(model.options).toMatchObject({ calmThreshold: 20, dataKind: 'instantaneous' });
+  });
+  it('keeps scalar data directionless and rejects ambiguous stations or field reuse', () => {
+    expect(
+      analyze([sample], { ...settings, gustDirectionField: '' }, range).rows.every((r) => r.direction === null)
+    ).toBe(true);
+    expect(() => analyze([sample, sample], settings, range)).toThrow('one station');
+    expect(() => analyze([sample], { ...settings, gustDirectionField: 'peak' }, range)).toThrow('separate');
+    expect(() => analyze([sample], { ...settings, gustField: '' }, range)).toThrow('gust speed');
+    expect(() => analyze([{ ...sample, length: 500001 }], settings, range)).toThrow('Too many');
+  });
+});
+
+it('checks physical limits, circular boundaries, time faults and the reported row cap', () => {
+  const values = Array.from({ length: 5001 }, (_, i): [number, number, number] => [i, 150, i % 2 ? 360 : 0]);
+  const sample = frame(values);
+  const config = opts({
+    view: 'gusts',
+    gustField: 'speed',
+    gustDirectionField: 'direction',
+    speedField: '',
+    directionField: '',
+  });
+  const rows = analyze([sample], config, { from: 0, to: 4999 }).rows;
+  expect(rows).toHaveLength(5000);
+  expect(rows.every((r) => r.direction === 0 && r.speed === 150)).toBe(true);
+  expect(() => analyze([sample], config, { from: 0, to: 5000 })).toThrow('5,000');
+  const broken = frame([
+    [Infinity, 8, 90],
+    [0, NaN, 30],
+    [1, -999, -999],
+    [2, 150.01, 360],
+    [3, 0, 180],
+    [4, 2, Infinity],
+    [5, 1, 359.99],
+    [6, 4, -0.01],
+  ]);
+  const result = analyze([broken], config, { from: 0, to: 7 });
+  expect(result.rejected).toBe(4);
+  expect(result.rows.map((r) => r.direction)).toEqual([null, null, expect.closeTo(359.99, 8), null]);
+});
