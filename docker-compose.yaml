@@ -5,9 +5,9 @@ services:
     ports:
       - '127.0.0.1:3001:3000'
     volumes:
-      - ./dist:/var/lib/grafana/plugins/homelab-windovertime-panel:ro
+      - ./dist:/var/lib/grafana/plugins/grafana-wind-over-time:ro
       - ./provisioning:/etc/grafana/provisioning:ro
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: ${ANONYMOUS_AUTH_ENABLED:-true}
       GF_AUTH_ANONYMOUS_ORG_ROLE: ${ANONYMOUS_AUTH_ROLE:-Admin}
-      GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: homelab-windovertime-panel
+      GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: grafana-wind-over-time

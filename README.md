@@ -112,9 +112,16 @@ Build with Node.js 24.5 or later:
 npm ci && npm run build
 ```
 
-Copy the contents of `dist/` to `<Grafana plugin directory>/homelab-windovertime-panel/`.
+Copy the contents of `dist/` to `<Grafana plugin directory>/grafana-wind-over-time/`.
 
-To load the unsigned build, set `GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS=homelab-windovertime-panel`, restart Grafana, then select **Wind over Time**.
+To load the unsigned build, set `GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS=grafana-wind-over-time`, restart Grafana, then select **Wind over Time**.
+
+For an existing installation, replace `homelab-windovertime-panel` with
+`grafana-wind-over-time` in the unsigned plugin list, plugin directory
+and dashboard panel identifiers (`type` or `vizConfig.group`). Preserve the
+panel options and any other entries in the unsigned plugin list. The ID
+matches this repository name for private installations.
+
 
 ## License
 

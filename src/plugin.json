@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugin-tools/plugin.schema.json",
   "type": "panel",
   "name": "Wind over Time",
-  "id": "homelab-windovertime-panel",
+  "id": "grafana-wind-over-time",
   "info": {
     "keywords": ["wind", "weather", "meteorology", "time series", "circular statistics"],
     "description": "Wind direction and speed over time, shown as colored direction traces, aligned speed, sector maps or wind barbs.",

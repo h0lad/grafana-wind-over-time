@@ -39,7 +39,7 @@ const dashboard = {
   panels: views.map((view, i) => ({
     id: i + 1,
     title: `${titles[i]} · synthetic data`,
-    type: 'homelab-windovertime-panel',
+    type: 'grafana-wind-over-time',
     datasource,
     gridPos: { x: (i % 2) * 12, y: Math.floor(i / 2) * 22, w: 12, h: 22 },
     options: {
