@@ -44,6 +44,8 @@ export interface WindowPlan {
 export interface AnalysisContext {
   timeZone?: string;
   now?: number;
+  fitToData?: boolean;
+  forecastBoundary?: number;
 }
 
 interface Accumulator {
@@ -68,6 +70,10 @@ export function inferGap(observations: Observation[], specified: number, range: 
     return specified * 1000;
   }
 
+  return medianCadence(observations, range) * MEDIAN_GAP_MULTIPLIER;
+}
+
+function medianCadence(observations: Observation[], range: Range) {
   const local = observations.filter((row) => row.time >= range.from && row.time <= range.to);
   const differences = local
     .slice(1)
@@ -80,8 +86,7 @@ export function inferGap(observations: Observation[], specified: number, range: 
   }
 
   const middle = Math.floor(differences.length / 2);
-  const median = differences.length % 2 ? differences[middle] : (differences[middle - 1] + differences[middle]) / 2;
-  return median * MEDIAN_GAP_MULTIPLIER;
+  return differences.length % 2 ? differences[middle] : (differences[middle - 1] + differences[middle]) / 2;
 }
 
 function reportedState(row: Observation, calmThreshold: number): Window['state'] {
@@ -454,32 +459,69 @@ function dataEnd(observations: Observation[], range: Range, now: number): number
   return Math.min(range.to, Math.max(range.from, horizon));
 }
 
+function availableRange(
+  observations: Observation[],
+  selected: Range,
+  options: Options,
+  gap: number,
+  boundary?: number
+): Range | undefined {
+  const first = observations.find((row) => row.time >= selected.from && row.time <= selected.to && row.speed !== null);
+  if (!first) {
+    return undefined;
+  }
+  let index = observations.length - 1;
+  while (observations[index].time > selected.to || observations[index].speed === null) {
+    index--;
+  }
+  const last = observations[index];
+  let to = last.time;
+  if (options.dataKind === 'instantaneous') {
+    const interval = options.maxGapSeconds > 0 ? medianCadence(observations, selected) : gap / MEDIAN_GAP_MULTIPLIER;
+    to = observationEnd(observations, index, selected, Math.min(interval || gap, gap));
+    if (boundary !== undefined && last.time <= boundary) {
+      to = Math.min(to, boundary);
+    }
+  }
+  if (to > first.time) {
+    return { from: first.time, to };
+  }
+  const padding = Math.min(30000, (selected.to - selected.from) / 2);
+  return { from: Math.max(selected.from, first.time - padding), to: Math.min(selected.to, first.time + padding) };
+}
+
 export function analyze(
   series: DataFrame[],
   input: Partial<Options>,
-  range: Range,
+  selected: Range,
   context: AnalysisContext = {}
 ): Analysis {
   const options = validate(input);
   const timeZone = resolveTimeZone(context.timeZone ?? 'UTC');
 
   if (
-    !Number.isFinite(range.from) ||
-    !Number.isFinite(range.to) ||
-    !(range.to > range.from) ||
-    Math.abs(range.from) > MAX_TIMESTAMP_MS ||
-    Math.abs(range.to) > MAX_TIMESTAMP_MS
+    !Number.isFinite(selected.from) ||
+    !Number.isFinite(selected.to) ||
+    !(selected.to > selected.from) ||
+    Math.abs(selected.from) > MAX_TIMESTAMP_MS ||
+    Math.abs(selected.to) > MAX_TIMESTAMP_MS
   ) {
     throw new Error('The selected time range is empty or not valid. Select a finite time range.');
   }
 
   const { observations, rejected } = extract(series, options);
-  const gap = inferGap(observations, options.maxGapSeconds, range);
+  const gap = inferGap(observations, options.maxGapSeconds, selected);
+  const fitted = context.fitToData
+    ? availableRange(observations, selected, options, gap, context.forecastBoundary)
+    : selected;
+  const range = fitted ?? selected;
   let rows: Window[];
   let windowSeconds = options.windowSeconds;
   let partial = false;
 
-  if (options.dataKind === 'reported') {
+  if (!fitted) {
+    rows = [];
+  } else if (options.dataKind === 'reported') {
     rows = aggregate(observations, options, range, gap);
   } else {
     const plan = planWindows(range, options.windowSeconds, timeZone);
@@ -487,6 +529,23 @@ export function analyze(
     windowSeconds = plan.windowSeconds;
     rows = until > range.from ? aggregateWindows(observations, options, range, gap, plan, until) : [];
     partial = rows.length > 0 && (plan.boundaries[0] < range.from || plan.boundaries.at(-1)! > rows.at(-1)!.end);
+  }
+
+  if (context.fitToData && rows.length) {
+    const first = rows.findIndex((row) => row.speed !== null);
+    if (first < 0) {
+      rows = [];
+    } else {
+      let end = rows.length;
+      while (rows[end - 1].speed === null) {
+        end--;
+      }
+      rows = rows.slice(first, end);
+      if (options.dataKind === 'instantaneous') {
+        range.from = rows[0].start;
+        range.to = rows[rows.length - 1].end;
+      }
+    }
   }
 
   const invalidDisplay = rows.some(

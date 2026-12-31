@@ -1,4 +1,5 @@
 import type { Options, Range } from '../types';
+import { DEFAULT_OPTIONS } from '../types';
 
 const HOUR = 3600000;
 
@@ -6,7 +7,7 @@ export function forecastRange(range: Range, options: Partial<Options>): { range:
   if (!options.forecastWindow) {
     return { range };
   }
-  const future = options.futureHours ?? 56;
+  const future = options.futureHours ?? DEFAULT_OPTIONS.futureHours;
   if (!Number.isFinite(future) || future <= 0 || future > 720) {
     throw new Error('Forecast hours must be greater than zero and at most 720.');
   }

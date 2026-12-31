@@ -429,3 +429,80 @@ it('prevents overlapping barb glyphs in clustered reported times while retaining
   ).rows;
   expect(sampleBarbs(rows, 10, 1000).map((r) => r.time)).toEqual([2, 3000]);
 });
+
+describe('data-bounded chart range', () => {
+  const selected = { from: 0, to: 60000 };
+  const context = { fitToData: true, now: 60000 };
+  it.each(['reported', 'instantaneous'] as const)(
+    'trims invalid edges and keeps calm, speed-only and internal gaps in %s mode',
+    (dataKind) => {
+      const rows: Array<[number, unknown, unknown]> = [
+        [61000, 8, 90],
+        [14000, 5, null],
+        [13000, null, 0],
+        [12000, 0, null],
+        [11000, -1, 90],
+        [-1000, 3, 80],
+        [15000, NaN, 90],
+      ];
+      const result = analyze([frame(rows)], opts({ dataKind, windowSeconds: 1 }), selected, context);
+      expect(result.range).toEqual({ from: 12000, to: dataKind === 'reported' ? 14000 : 15000 });
+      expect(result.rows.map((row) => row.state)).toEqual(['calm', 'missing', 'direction-missing']);
+      expect(selected).toEqual({ from: 0, to: 60000 });
+    }
+  );
+
+  it('does not turn a maximum hold into empty forecast hours', () => {
+    const result = analyze(
+      [
+        frame([
+          [0, 1, 0],
+          [1000, 1, 90],
+          [2000, 1, 180],
+        ]),
+      ],
+      opts({ maxGapSeconds: 3600 }),
+      selected,
+      { ...context, forecastBoundary: 2000 }
+    );
+    expect(result.range).toEqual({ from: 0, to: 2000 });
+  });
+
+  it('keeps an isolated reported value on a finite axis', () => {
+    const result = analyze([frame([[60000, 1, 180]])], opts({ dataKind: 'reported' }), selected, context);
+    expect(result.range.from).toBeLessThan(result.range.to);
+    expect(result.range.to).toBe(60000);
+    expect(result.rows).toHaveLength(1);
+  });
+
+  it('does not manufacture coverage from missing speeds', () => {
+    expect(
+      analyze(
+        [
+          frame([
+            [0, null, 0],
+            [1000, -1, 90],
+          ]),
+        ],
+        opts(),
+        selected,
+        context
+      ).rows
+    ).toEqual([]);
+  });
+
+  it('chooses the aggregation resolution from the available data', () => {
+    const day = 86400000;
+    const count = 14 * 24;
+    const data = frame(Array.from({ length: count }, (_, i) => [16 * day + i * 3600000, 4, 180]));
+    const result = analyze(
+      [data],
+      opts({ windowSeconds: 900, maxGapSeconds: 3600 }),
+      { from: 0, to: 30 * day },
+      { ...context, now: 30 * day }
+    );
+    expect(result.windowSeconds).toBe(900);
+    expect(result.range).toEqual({ from: 16 * day, to: 30 * day });
+    expect(result.rows).toHaveLength(1344);
+  });
+});

@@ -39,13 +39,16 @@ export const plugin = new PanelPlugin<Options>(WindHistoryPanel)
         name: 'Extend range with forecast',
         category: ['Time window'],
         defaultValue: false,
-        description: 'Show the full Grafana selection as history and append forecast hours after its end.',
+        description:
+          'Use available data within the Grafana selection and include forecasts after its end. Empty edges are trimmed.',
       })
       .addNumberInput({
         path: 'futureHours',
         name: 'Forecast hours',
         category: ['Time window'],
-        defaultValue: 56,
+        description:
+          'Maximum hours after the selected end. The time axis stops when forecast data ends. Your query must return future timestamps.',
+        defaultValue: DEFAULT_OPTIONS.futureHours,
         settings: { min: 1, max: 720 },
         showIf: (options) => options.forecastWindow,
       })

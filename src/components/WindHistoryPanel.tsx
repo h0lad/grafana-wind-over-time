@@ -243,6 +243,8 @@ function PanelBody({ data, options, timeRange, timeZone, width, height, onOption
         boundary: view.boundary,
         analysis: analyze(data.series, options, view.range, {
           timeZone,
+          fitToData: true,
+          forecastBoundary: view.boundary,
           ...(view.boundary !== undefined ? { now: view.range.to } : {}),
         }),
       };
@@ -257,6 +259,14 @@ function PanelBody({ data, options, timeRange, timeZone, width, height, onOption
     return (
       <MessagePanel width={width} height={height} role="alert" color={colours.foreground} padding={16}>
         {result.error}
+      </MessagePanel>
+    );
+  }
+
+  if (!result.analysis.rows.length) {
+    return (
+      <MessagePanel width={width} height={height} role="status" color={colours.secondary} padding={16}>
+        No usable wind data in the selected time range.
       </MessagePanel>
     );
   }

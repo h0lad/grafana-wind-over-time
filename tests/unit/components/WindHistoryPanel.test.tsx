@@ -85,27 +85,48 @@ it('passes the dashboard time zone into the analysis', () => {
   expect(plot.mock.calls.at(-1)[0].analysis.timeZone).toBe('UTC');
 });
 
-it('updates forecast history when only Grafana Last changes', () => {
-  const options = { ...DEFAULT_OPTIONS, forecastWindow: true, futureHours: 56 };
+it('fits history and forecast when Grafana Last or the configured horizon changes', () => {
   const hour = 3600000;
-  const end = 120000;
-  const panel = (hours: number) => (
+  const end = Date.UTC(2026, 0, 1);
+  const times = Array.from({ length: 14 * 24 + 12 }, (_, i) => end + (i - 14 * 24) * hour);
+  const series = {
+    ...props.data.series[0],
+    length: times.length,
+    fields: props.data.series[0].fields.map((field, i) => ({
+      ...field,
+      values: i === 0 ? times : times.map(() => (i === 1 ? 4 : 180)),
+    })),
+  };
+  const data = { ...props.data, series: [series] };
+  const panel = (hours: number, futureHours: number, forecastWindow = true) => (
     <WindHistoryPanel
       {...props}
-      options={options}
-      timeRange={{
-        from: dateTime(end - hours * hour),
-        to: dateTime(end),
-        raw: { from: `now-${hours}h`, to: 'now' },
-      }}
+      data={data}
+      options={{ ...DEFAULT_OPTIONS, forecastWindow, futureHours, windowSeconds: 3600, maxGapSeconds: 3600 }}
+      timeRange={{ from: dateTime(end - hours * hour), to: dateTime(end), raw: { from: `now-${hours}h`, to: 'now' } }}
     />
   );
-  const { rerender } = render(panel(24));
-  expect(plot.mock.calls.at(-1)[0].analysis.range.from).toBe(end - 24 * hour);
-  rerender(panel(6));
-  const rendered = plot.mock.calls.at(-1)[0];
-  expect(rendered.forecastBoundary).toBe(end);
-  expect(rendered.analysis.range).toEqual({ from: end - 6 * hour, to: end + 56 * hour });
-  expect(rendered.analysis.rows.at(-1).end).toBe(end + 56 * hour);
-  expect(rendered.analysis.rows.at(-1).state).toBe('missing');
+  const { rerender } = render(panel(30 * 24, 56));
+  const rendered = () => plot.mock.calls.at(-1)[0];
+  expect(rendered().analysis.range).toEqual({ from: end - 14 * 24 * hour, to: end + 12 * hour });
+  expect(rendered().forecastBoundary).toBe(end);
+  rerender(panel(6, 56));
+  expect(rendered().analysis.range).toEqual({ from: end - 6 * hour, to: end + 12 * hour });
+  rerender(panel(6, 4));
+  expect(rendered().analysis.range).toEqual({ from: end - 6 * hour, to: end + 4 * hour });
+  expect(rendered().analysis.rows).toHaveLength(10);
+  rerender(panel(30 * 24, 4, false));
+  expect(rendered().analysis.range).toEqual({ from: end - 14 * 24 * hour, to: end });
+  expect(rendered().forecastBoundary).toBeUndefined();
+});
+
+it('shows an explicit empty state outside the available dates', () => {
+  render(
+    <WindHistoryPanel
+      {...props}
+      timeRange={{ from: dateTime(300000), to: dateTime(600000), raw: { from: 'now-5m', to: 'now' } }}
+    />
+  );
+  expect(screen.getByRole('status')).toHaveTextContent('No usable wind data');
+  expect(screen.queryByTestId('mock-plot')).toBeNull();
 });

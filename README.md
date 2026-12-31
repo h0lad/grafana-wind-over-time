@@ -71,14 +71,18 @@ Optional overlays are off by default.
 
 ## Forecast window
 
-Enable **Time window → Extend range with forecast** to append future valid times
-to Grafana's selected history. With **Last 24 hours** and **Forecast hours = 56**
-the split is 30% history and 70% forecast. Selecting **Last 6 hours** shows six
-hours of history and the same 56-hour forecast. The selected end is the exact
-boundary, including for sub-hour ranges and historical replay. Saved `pastHours`
-values are ignored.
-A dashed **Prognosestart** line marks the anchor; time runs upward, with the
-future above it. Labels use the dashboard time zone.
+Grafana’s **Last** selection sets the maximum lookback. With 30 days selected
+and 14 days of wind data, the chart shows the available 14 days. Gaps between
+observations remain visible. A valid zero speed counts as calm.
+
+Enable **Time window → Extend range with forecast** and set **Forecast hours**
+(1–720 hours, default 56). The horizon starts at the selected end, even during
+historical replay. The panel trims empty edges on both sides before choosing
+the aggregation interval. Reported values use their exact timestamps.
+Individual observations represent up to one typical sampling interval at the
+right edge, limited by the maximum hold and the selected horizon.
+A dashed **Prognosestart** line marks the boundary when both sides are visible.
+Time runs upward and labels use the dashboard time zone.
 
 The datasource must supply past and future samples with their **actual valid
 timestamps**. Enabling this option only changes rendering and analysis limits;
