@@ -16,13 +16,22 @@ Wind direction and speed over time for Grafana 10.4 and later.
 | ------------------------------------------------------------------------ | ------------------------------------------------------ |
 | ![Aligned direction and speed, light theme](docs/wind-aligned-light.png) | ![DWD 10-minute means](docs/wind-dwd-aligned-dark.png) |
 
+### Reading the sector–time map
+
+Color shows the mean speed while the wind came from a sector. Opacity shows how
+long it stayed there. Hover for the duration and percentage of the displayed
+window. For example, an hour with 45 minutes of S and 15 minutes of SW shows
+two blocks at 75% and 25% of the hour. The shorter one is fainter. Calm periods
+and gaps still count toward the hour. A brief observation stays visible because
+opacity runs from 20% to 100%. Empty sectors stay blank.
+
 ### Status colors and markers
 
 | What you see                                 | What it means                                                                                                                                                                  |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Orange band, open orange circle              | Calm window. Speed is zero or below the calm threshold, so no direction is drawn.                                                                                              |
 | Hatched band, gray diamond                   | Window with too little data: speed or direction coverage is below the minimum.                                                                                                 |
-| Solid gray band, gray diamond                | Mean direction is undefined. Wind blew from all sides and the vectors nearly cancel out, so the resultant length is close to zero. The sector–time map shows only the diamond. |
+| Solid gray band, gray diamond                | Mean direction is undefined. The direction vectors nearly cancel. The sector–time map keeps the individual blocks and the diamond. |
 | Open circles and diamonds in the left gutter | Repeat the calm and no-direction states next to the time axis, so gaps stay visible when the band is only a thin line.                                                         |
 
 ## Settings

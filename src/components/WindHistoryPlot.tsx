@@ -360,6 +360,10 @@ function StateBands({
   );
 }
 
+function sectorOpacity(share: number): number {
+  return 0.2 + 0.8 * share;
+}
+
 function SectorLayer({
   analysis,
   angleToX,
@@ -378,21 +382,24 @@ function SectorLayer({
   return (
     <g clipPath={`url(#${clip})`}>
       {analysis.rows.flatMap((row) =>
-        row.sectors.map((sector) => (
-          <rect
-            key={`${row.time}-${sector.lower}`}
-            x={angleToX(sector.lower)}
-            y={timeToY(row.end)}
-            width={angleToX(sector.upper) - angleToX(sector.lower)}
-            height={Math.max(0.25, timeToY(row.start) - timeToY(row.end))}
-            fill={speedColour(sector.speed, maximum, analysis.options.colourScale, analysis.options)}
-          >
-            <title>
-              {rowDescription(row, analysis)}
-              {`\nSector: [${sector.lower}°, ${sector.upper}°)\nConditional mean speed: ${displaySpeed(sector.speed, unit).toFixed(2)} ${unit}\nDuration with data: ${(sector.duration / 1000).toFixed(1)} s`}
-            </title>
-          </rect>
-        ))
+        row.sectors.map((sector) => {
+          const share = Math.min(1, sector.duration / (row.end - row.start));
+          return (
+            <rect
+              fillOpacity={sectorOpacity(share)}
+              key={`${row.time}-${sector.lower}`}
+              x={angleToX(sector.lower)}
+              y={timeToY(row.end)}
+              width={angleToX(sector.upper) - angleToX(sector.lower)}
+              height={Math.max(0.25, timeToY(row.start) - timeToY(row.end))}
+              fill={speedColour(sector.speed, maximum, analysis.options.colourScale, analysis.options)}
+            >
+              <title>
+                {`${rowDescription(row, analysis)}\nSector: [${sector.lower}°, ${sector.upper}°)\nConditional mean speed: ${displaySpeed(sector.speed, unit).toFixed(2)} ${unit}\nDuration with data: ${(sector.duration / 1000).toFixed(1)} s (${(100 * share).toFixed(1)}% of window)`}
+              </title>
+            </rect>
+          );
+        })
       )}
     </g>
   );
@@ -811,9 +818,11 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
         letterSpacing: 'normal',
       }}
     >
-      <title>Wind over Time: {viewLabel}</title>
+      <title>{`Wind over Time: ${viewLabel}`}</title>
       <desc>
         {coloured && colourScaleDescription(options)}
+        {view === 'sectors' &&
+          'Color shows mean speed in each sector. Opacity increases with its share of the time window. '}
         {`Rejected records: ${analysis.rejected}. Edge windows clipped: ${analysis.partial}. `}
         {view === 'barbs' &&
           `Showing ${sampled.length} of ${rows.length} windows as wind barbs, without re-averaging. Half feather 5 kt, full feather 10 kt, flag 50 kt. Non-calm speeds below 2.5 kt use an unfeathered staff. `}
@@ -923,6 +932,17 @@ export function WindHistoryPlot({ analysis, width, height, theme, view, forecast
         <text x={(left + directionRight) / 2} y={bottom + 61} textAnchor="middle" fill={theme.secondary} fontSize={11}>
           {width < 800 ? 'Direction from true north (°)' : 'Direction from true north (°), clockwise · 0° ≡ 360°'}
         </text>
+      )}
+      {view === 'sectors' && (
+        <g transform={`translate(${width / 2 - 112} ${bottom + 80})`} fill={theme.secondary} fontSize={10}>
+          <text>Time in sector</text>
+          {[0.1, 0.5, 1].map((share, index) => (
+            <g key={share} transform={`translate(${80 + 50 * index} 0)`}>
+              <rect y={-9} width={12} height={10} fill={theme.foreground} fillOpacity={sectorOpacity(share)} />
+              <text x={16}>{share * 100}%</text>
+            </g>
+          ))}
+        </g>
       )}
     </svg>
   );

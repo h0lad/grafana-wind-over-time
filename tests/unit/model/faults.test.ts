@@ -120,10 +120,16 @@ function reference(rows: Record[], from: number) {
   if (directional.length / wind.length < 0.8) {
     return { state: 'direction-missing', speed, direction: null, sd: null, coverage: supported.length / 60 };
   }
+  const durations = new Map<number, number>();
+  for (const sample of directional) {
+    const lower = Math.floor(sample.direction! / DEFAULT_OPTIONS.sectorWidth) * DEFAULT_OPTIONS.sectorWidth;
+    durations.set(lower, (durations.get(lower) ?? 0) + 1000);
+  }
   const s = directional.reduce((sum, r) => sum + Math.sin((r.direction! * Math.PI) / 180), 0) / directional.length;
   const c = directional.reduce((sum, r) => sum + Math.cos((r.direction! * Math.PI) / 180), 0) / directional.length;
   const R = Math.min(1, Math.hypot(s, c));
   return {
+    durations,
     state: R <= 1e-12 ? 'undefined' : 'wind',
     speed,
     direction: R <= 1e-12 ? null : ((Math.atan2(s, c) * 180) / Math.PI + 360) % 360,
@@ -167,7 +173,9 @@ for (const kind of kinds) {
         } else {
           expect(r.sd).toBeCloseTo(expected.sd, 8);
         }
-        expect(r.sectors.reduce((sum, s) => sum + s.duration, 0)).toBeLessThanOrEqual(60000);
+        expect(r.sectors.map(({ lower, duration }) => [lower, duration])).toEqual(
+          [...(expected.durations ?? [])].sort(([a], [b]) => a - b)
+        );
         expect(r.sectors.every((s) => Number.isFinite(s.speed) && s.speed >= 0.5)).toBe(true);
       });
     }

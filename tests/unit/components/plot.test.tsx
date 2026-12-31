@@ -1,3 +1,5 @@
+import type { DataFrame } from '@grafana/data';
+import { analyze } from '../../../src/model/pipeline';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import type { Analysis, View, Window } from '../../../src/types';
@@ -253,3 +255,73 @@ it.each(['reported', 'instantaneous'] as const)(
     );
   }
 );
+
+describe('sector duration over twelve hours', () => {
+  const hour = 3600000;
+  const from = Date.UTC(2026, 11, 30);
+  function simulate(directions: Array<number | null>, speeds: number[], clip = 0) {
+    const times = Array.from({ length: 720 }, (_, minute) => from + minute * 60000);
+    const frame = {
+      refId: 'A',
+      length: times.length,
+      fields: [
+        { name: 'time', type: 'time', config: {}, values: times },
+        {
+          name: 'direction',
+          type: 'number',
+          config: {},
+          values: times.map((_, i) => directions[i % directions.length]),
+        },
+        { name: 'speed', type: 'number', config: {}, values: times.map((_, i) => speeds[i % speeds.length]) },
+      ],
+    } as DataFrame;
+    const range = { from: from + clip, to: from + 12 * hour };
+    const result = analyze([frame], { ...DEFAULT_OPTIONS, windowSeconds: 3600, maxGapSeconds: 60 }, range, {
+      now: range.to,
+      timeZone: 'UTC',
+    });
+    const { container } = render(
+      <WindHistoryPlot analysis={result} width={900} height={500} theme={theme} view="sectors" />
+    );
+    const blocks = Array.from(container.querySelectorAll('rect')).filter((el) => el.textContent?.includes('Sector:'));
+    expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
+    expect(screen.getByText('Time in sector')).toBeInTheDocument();
+    return { blocks, rows: result.rows };
+  }
+
+  it('keeps S and SW separate even when every hourly mean points SSW', () => {
+    const { rows, blocks } = simulate([180, 225], [5]);
+    expect(rows).toHaveLength(12);
+    expect(blocks).toHaveLength(24);
+    rows.forEach((row) => expect(row.direction).toBeCloseTo(202.5));
+    for (const block of blocks) {
+      expect(Number(block.getAttribute('fill-opacity'))).toBeCloseTo(0.6);
+      expect(block).toHaveTextContent('1800.0 s (50.0% of window)');
+    }
+  });
+
+  it('keeps a one-minute SW excursion visible beside 59 minutes of S at the same speed', () => {
+    const { blocks } = simulate([...Array(59).fill(180), 225], [5]);
+    expect(blocks[0].getAttribute('fill')).toBe(blocks[1].getAttribute('fill'));
+    expect(Number(blocks[0].getAttribute('fill-opacity'))).toBeCloseTo(0.2 + (0.8 * 59) / 60);
+    expect(Number(blocks[1].getAttribute('fill-opacity'))).toBeCloseTo(0.2 + 0.8 / 60);
+    expect(blocks[1]).toHaveTextContent('60.0 s (1.7% of window)');
+  });
+
+  it('uses the clipped window and excludes calm, invalid and missing samples from sector durations', () => {
+    const { blocks } = simulate(
+      [359, 360, 359, 360, 359, 360, 359, null, 359, 360],
+      [5, 5, 5, 5, 5, 5, 5, 5, 0, NaN],
+      hour / 2
+    );
+    expect(blocks).toHaveLength(24);
+    expect(blocks[0]).toHaveTextContent('Sector: [0°, 10°)');
+    expect(blocks[0]).toHaveTextContent('540.0 s (30.0% of window)');
+    expect(blocks[1]).toHaveTextContent('720.0 s (40.0% of window)');
+    expect(blocks[2]).toHaveTextContent('1080.0 s (30.0% of window)');
+  });
+
+  it('leaves insufficiently covered windows blank', () => {
+    expect(simulate([180, 225], [5, Infinity]).blocks).toHaveLength(0);
+  });
+});
