@@ -30,7 +30,6 @@ export interface Options {
   sectorWidth: number;
   showSpread: boolean;
   forecastWindow: boolean;
-  pastHours: number;
   futureHours: number;
 }
 
@@ -107,7 +106,6 @@ export const DEFAULT_OPTIONS: Options = {
   sectorWidth: 10,
   showSpread: true,
   forecastWindow: false,
-  pastHours: 24,
   futureHours: 56,
 };
 

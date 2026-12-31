@@ -16,11 +16,14 @@ const options = {
   sectorWidth: 15,
 };
 
-test('independent 30/70 window preserves true timestamps and floors the selected end hour', () => {
-  const view = forecastRange({ from: anchor - 7 * 24 * H, to: anchor + H / 2 }, options);
-  expect(view.boundary).toBe(anchor);
-  expect(view.range).toEqual({ from: anchor - 24 * H, to: anchor + 56 * H });
-  expect((anchor - view.range.from) / (view.range.to - view.range.from)).toBe(0.3);
+test.each([0.25, 6, 24, 168])('uses the entire selected %s h even with legacy pastHours', (hours) => {
+  const to = anchor + H / 2;
+  const from = to - hours * H;
+  expect(forecastRange({ from, to }, options)).toEqual({ boundary: to, range: { from, to: to + 56 * H } });
+});
+
+test.each([NaN, Infinity, anchor, anchor + 1])('invalid history start %s is rejected before extension', (from) => {
+  expect(() => forecastRange({ from, to: anchor }, options)).toThrow();
 });
 
 test('old panels retain their original range', () => {
@@ -47,7 +50,7 @@ function frame(skip: number[]): DataFrame {
 }
 
 test('future cells reach the last hour; missing middle and tail never get filled', () => {
-  const view = forecastRange({ from: anchor - H, to: anchor }, options);
+  const view = forecastRange({ from: anchor - 24 * H, to: anchor }, options);
   const complete = analyze([frame([])], options, view.range, { now: view.range.to, timeZone: 'UTC' });
   expect(complete.rows).toHaveLength(80);
   expect(complete.rows.every((r) => r.state === 'wind')).toBe(true);

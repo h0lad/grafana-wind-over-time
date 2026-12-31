@@ -6,11 +6,12 @@ export function forecastRange(range: Range, options: Partial<Options>): { range:
   if (!options.forecastWindow) {
     return { range };
   }
-  const past = options.pastHours ?? 24;
   const future = options.futureHours ?? 56;
-  if (![past, future].every((n) => Number.isFinite(n) && n > 0 && n <= 720) || !Number.isFinite(range.to)) {
-    throw new Error('Forecast view requires finite past/future horizons between 0 and 720 hours.');
+  if (!Number.isFinite(future) || future <= 0 || future > 720) {
+    throw new Error('Forecast hours must be greater than zero and at most 720.');
   }
-  const boundary = Math.floor(range.to / HOUR) * HOUR;
-  return { range: { from: boundary - past * HOUR, to: boundary + future * HOUR }, boundary };
+  if (!Number.isFinite(range.from) || !Number.isFinite(range.to) || range.to <= range.from) {
+    throw new Error('Select a finite, non-empty time range.');
+  }
+  return { range: { from: range.from, to: range.to + future * HOUR }, boundary: range.to };
 }

@@ -36,18 +36,10 @@ export const plugin = new PanelPlugin<Options>(WindHistoryPanel)
       })
       .addBooleanSwitch({
         path: 'forecastWindow',
-        name: 'Independent past / forecast window',
+        name: 'Extend range with forecast',
         category: ['Time window'],
         defaultValue: false,
-        description: 'Uses actual valid timestamps around the selected end hour; does not shift other panels.',
-      })
-      .addNumberInput({
-        path: 'pastHours',
-        name: 'Past hours',
-        category: ['Time window'],
-        defaultValue: 24,
-        settings: { min: 1, max: 720 },
-        showIf: (options) => options.forecastWindow,
+        description: 'Show the full Grafana selection as history and append forecast hours after its end.',
       })
       .addNumberInput({
         path: 'futureHours',

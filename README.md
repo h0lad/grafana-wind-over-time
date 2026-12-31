@@ -40,11 +40,12 @@ Wind direction and speed over time for Grafana 10.4 and later.
 
 ## Forecast window
 
-Enable **Time window → Independent past / forecast window** to show true forecast
-valid times beyond the dashboard's selected end. **Past hours = 24** and
-**Forecast hours = 56** give a 30% history / 70% future view. Both horizons are
-configurable. The anchor is the selected end timestamp rounded down to the UTC
-hour, so selecting an older end also supports replay. Other panels are unaffected.
+Enable **Time window → Extend range with forecast** to append future valid times
+to Grafana's selected history. With **Last 24 hours** and **Forecast hours = 56**
+the split is 30% history and 70% forecast. Selecting **Last 6 hours** shows six
+hours of history and the same 56-hour forecast. The selected end is the exact
+boundary, including for sub-hour ranges and historical replay. Saved `pastHours`
+values are ignored.
 A dashed **Prognosestart** line marks the anchor; time runs upward, with the
 future above it. Labels use the dashboard time zone.
 

@@ -85,17 +85,27 @@ it('passes the dashboard time zone into the analysis', () => {
   expect(plot.mock.calls.at(-1)[0].analysis.timeZone).toBe('UTC');
 });
 
-it('passes an independent future range and boundary through the panel adapter', () => {
-  plot.mockClear();
-  render(
+it('updates forecast history when only Grafana Last changes', () => {
+  const options = { ...DEFAULT_OPTIONS, forecastWindow: true, futureHours: 56 };
+  const hour = 3600000;
+  const end = 120000;
+  const panel = (hours: number) => (
     <WindHistoryPanel
       {...props}
-      options={{ ...DEFAULT_OPTIONS, forecastWindow: true, pastHours: 24, futureHours: 56 }}
+      options={options}
+      timeRange={{
+        from: dateTime(end - hours * hour),
+        to: dateTime(end),
+        raw: { from: `now-${hours}h`, to: 'now' },
+      }}
     />
   );
+  const { rerender } = render(panel(24));
+  expect(plot.mock.calls.at(-1)[0].analysis.range.from).toBe(end - 24 * hour);
+  rerender(panel(6));
   const rendered = plot.mock.calls.at(-1)[0];
-  expect(rendered.forecastBoundary).toBe(0);
-  expect(rendered.analysis.range).toEqual({ from: -24 * 3600000, to: 56 * 3600000 });
-  expect(rendered.analysis.rows.at(-1).end).toBe(56 * 3600000);
+  expect(rendered.forecastBoundary).toBe(end);
+  expect(rendered.analysis.range).toEqual({ from: end - 6 * hour, to: end + 56 * hour });
+  expect(rendered.analysis.rows.at(-1).end).toBe(end + 56 * hour);
   expect(rendered.analysis.rows.at(-1).state).toBe('missing');
 });

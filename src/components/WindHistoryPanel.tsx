@@ -234,22 +234,22 @@ function PanelControls({ options, stacked, colours, button, onOptionsChange, onC
 function PanelBody({ data, options, timeRange, timeZone, width, height, onOptionsChange }: PanelProps<Options>) {
   const theme = useSafeTheme();
   const root = useRef<HTMLDivElement>(null);
+  const from = timeRange.from.valueOf();
+  const to = timeRange.to.valueOf();
   const result = useMemo(() => {
     try {
-      const view = forecastRange({ from: timeRange.from.valueOf(), to: timeRange.to.valueOf() }, options);
+      const view = forecastRange({ from, to }, options);
       return {
         boundary: view.boundary,
-        analysis: analyze(
-          data.series,
-          options,
-          view.range,
-          { timeZone, ...(view.boundary !== undefined ? { now: view.range.to } : {}) }
-        ),
+        analysis: analyze(data.series, options, view.range, {
+          timeZone,
+          ...(view.boundary !== undefined ? { now: view.range.to } : {}),
+        }),
       };
     } catch (error) {
       return { error: error instanceof Error ? error.message : 'The wind analysis failed.' };
     }
-  }, [data.series, options, timeRange, timeZone]);
+  }, [data.series, options, from, to, timeZone]);
 
   const colours = panelTheme(theme);
 
